@@ -7,6 +7,7 @@
 //  - ffa:   "Battle Royale" (territories). One map split into a zone per player; your
 //           3 ships live in your own zone. Take turns firing at any opponent's zone;
 //           a hit shoots again, a miss passes the turn. Last fleet afloat wins.
+import { SKINS } from './skins';
 
 export type Mode = 'duel' | 'ffa' | 'teams';
 export type Mark = 'miss' | 'hit' | 'sunk';
@@ -253,7 +254,11 @@ function markBotReady(g: Game, p: Player, rng: Rng = Math.random): void {
 
 export function addBot(g: Game, rng: Rng = Math.random): string | null {
   const n = g.players.filter((p) => p.bot).length;
-  return addPlayer(g, `bot-${n + 1}`, `🤖 ${BOT_NAMES[n % BOT_NAMES.length]}`, true);
+  const err = addPlayer(g, `bot-${n + 1}`, `🤖 ${BOT_NAMES[n % BOT_NAMES.length]}`, true);
+  // Bots sail unlockable designs so players see what they can get.
+  const bot = err ? undefined : getPlayer(g, `bot-${n + 1}`);
+  if (bot) bot.skin = SKINS[1 + ((n + Math.floor(rng() * 5)) % (SKINS.length - 1))].id;
+  return err;
 }
 
 export const hasJoinTimer = (g: Game) => g.mode !== 'duel';

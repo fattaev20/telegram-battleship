@@ -124,7 +124,8 @@ function Roster({ game, me, send }: { game: GameView; me?: PlayerView; send: Sen
   const lobby = game.phase === 'lobby';
   const show = (p: PlayerView) => (
     <li key={p.id}>
-      <span>
+      <span class="who">
+        <ShipThumb skin={p.fx} />
         {p.ready ? '✅ ' : '⏳ '}
         {p.name}
         {p.id === game.host && <span class="tag">{T('host')}</span>}
@@ -430,13 +431,16 @@ function TurnBattle({ game, me, send }: { game: GameView; me?: PlayerView; send:
       {game.mode === 'teams' && <TeamOrder game={game} />}
       {enemy && (
         <section class="card">
-          <div class="row between">
-            <span class={`card-title ${game.mode === 'teams' ? TEAM[enemy.team].cls : ''}`}>
-              {game.mode === 'teams' ? T('team_name', { team: TEAM[enemy.team].name }) : enemy.name}
-            </span>
+          <div class="enemy-head">
+            <ShipThumb skin={enemy.skin} big />
+            <div class="enemy-text">
+              <span class={`card-title one-line ${game.mode === 'teams' ? TEAM[enemy.team].cls : ''}`}>
+                {game.mode === 'teams' ? T('team_name', { team: TEAM[enemy.team].name }) : enemy.name}
+              </span>
+              <DesignTag skin={enemy.skin} />
+            </div>
             <span class="muted">{T('ships_left', { n: enemy.afloat })}</span>
           </div>
-          <DesignTag skin={enemy.skin} />
           <Board
             size={game.cfg.size}
             ships={enemy.ships}
@@ -521,11 +525,9 @@ function RoyaleBattle({ game, me, send }: { game: GameView; me?: PlayerView; sen
               style={{ '--c': COLORS[i % COLORS.length] }}
             >
               <div class="zone-head">
-                <span class="swatch" />
+                <ShipThumb skin={p.skin} />
                 <b>{mine ? T('you') : p.name}</b>
-                <span class="muted">
-                  {skinOf(p.skin).fx} {p.alive ? `🚢 ${p.afloat}` : '💀'}
-                </span>
+                <span class="muted">{p.alive ? `🚢 ${p.afloat}` : '💀'}</span>
               </div>
               <Board
                 size={game.cfg.size}
@@ -568,6 +570,7 @@ function Results({
   }, []);
   const ranked = [...game.players].sort((a, b) => (a.place ?? 99) - (b.place ?? 99));
   const medals = ['🥇', '🥈', '🥉'];
+  const champ = ranked[0]?.place === 1 ? ranked[0] : undefined;
 
   const brag = async () => {
     if (!me) return;
@@ -593,7 +596,11 @@ function Results({
   return (
     <div class="stack">
       <section class="card center hero-card">
-        <div class="huge">{!me ? '🏁' : won ? '🏆' : '⚓'}</div>
+        {champ ? (
+          <WinnerShip skin={champ.fx} name={champ.name} />
+        ) : (
+          <div class="huge">{!me ? '🏁' : won ? '🏆' : '⚓'}</div>
+        )}
         <h2>
           {!me
             ? T('battle_over')
@@ -608,8 +615,9 @@ function Results({
         <ul class="roster">
           {ranked.map((p, i) => (
             <li key={p.id}>
-              <span>
-                {medals[i] ?? `${i + 1}.`} {game.mode === 'teams' && <span class={TEAM[p.team].cls}>● </span>}
+              <span class="who">
+                {medals[i] ?? `${i + 1}.`} <ShipThumb skin={p.fx} />
+                {game.mode === 'teams' && <span class={TEAM[p.team].cls}>● </span>}
                 {p.name}
               </span>
               <span class="muted">
@@ -692,12 +700,38 @@ function RematchBox({
   );
 }
 
-/** Opponent's ship design, shown above their board. */
+/** Opponent's ship design name. */
 function DesignTag({ skin }: { skin?: string }) {
   const s = skinOf(skin);
   return (
     <span class="design-tag">
       {s.fx} {T(`skin_${s.id}` as Key)}
     </span>
+  );
+}
+
+/** Small round picture of a player's ship design. */
+function ShipThumb({ skin, big }: { skin?: string; big?: boolean }) {
+  const s = skinOf(skin);
+  return (
+    <span
+      class={`ship-thumb${big ? ' big' : ''}`}
+      role="img"
+      aria-label={T(`skin_${s.id}` as Key)}
+      style={{ backgroundImage: `url(/ships/${s.id}.jpg)` }}
+    />
+  );
+}
+
+/** The winner's ship, large, so everyone sees the design. */
+function WinnerShip({ skin, name }: { skin?: string; name: string }) {
+  const s = skinOf(skin);
+  return (
+    <div class="winner-ship">
+      <img src={`/ships/${s.id}.jpg`} alt="" />
+      <span class="one-line">
+        🏆 {name} · {s.fx} {T(`skin_${s.id}` as Key)}
+      </span>
+    </div>
   );
 }

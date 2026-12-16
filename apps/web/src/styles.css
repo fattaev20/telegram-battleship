@@ -455,7 +455,6 @@ b {
 }
 .design-tag {
   display: block;
-  margin-top: calc(-1 * var(--s2));
   font-size: var(--t-xs);
   color: var(--hint);
   white-space: nowrap;
@@ -954,3 +953,65 @@ b {
   background: var(--accent);
 }
 
+
+/* ---------- ship designs shown to other players ---------- */
+.ship-thumb {
+  display: inline-block;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border-radius: 50%;
+  background-color: var(--raised);
+  background-size: 160%;
+  background-position: 50% 42%;
+  box-shadow: 0 0 0 1.5px var(--c, var(--line));
+  vertical-align: middle;
+}
+.ship-thumb.big {
+  width: 56px;
+  height: 56px;
+  background-size: 120%;
+  border-radius: var(--r2);
+  box-shadow: none;
+}
+.who {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--s2);
+}
+.enemy-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+}
+.enemy-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.winner-ship {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s2);
+  width: 100%;
+}
+.winner-ship img {
+  width: 160px;
+  height: 160px;
+  border-radius: var(--r3);
+  object-fit: cover;
+  box-shadow: 0 0 0 2px var(--gold);
+}
+.winner-ship span {
+  max-width: 100%;
+  font-size: var(--t-sm);
+  color: var(--hint);
+}
+.zone-head .ship-thumb {
+  width: 24px;
+  height: 24px;
+}
