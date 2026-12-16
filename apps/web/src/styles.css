@@ -992,26 +992,66 @@ b {
   flex-direction: column;
   gap: 2px;
 }
-.winner-ship {
+.result-card {
   display: flex;
   flex-direction: column;
+  gap: var(--s4);
+}
+.result-title {
+  margin: 0;
+  text-align: center;
+  font-size: var(--t-xl);
+}
+.winner-ship {
+  display: flex;
   align-items: center;
-  gap: var(--s2);
-  width: 100%;
+  gap: var(--s4);
 }
 .winner-ship img {
-  width: 160px;
-  height: 160px;
-  border-radius: var(--r3);
+  width: 112px;
+  height: 112px;
+  flex: none;
+  border-radius: var(--r2);
   object-fit: cover;
-  box-shadow: 0 0 0 2px var(--gold);
 }
-.winner-ship span {
-  max-width: 100%;
-  font-size: var(--t-sm);
+.winner-ship dl {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+}
+.winner-ship dt {
+  font-size: var(--t-xs);
   color: var(--hint);
+}
+.winner-ship dd {
+  margin: 0 0 var(--s2);
+  font-size: var(--t-md);
+  font-weight: 700;
+}
+.winner-ship dd:last-child {
+  margin: 0;
 }
 .zone-head .ship-thumb {
   width: 24px;
   height: 24px;
 }
+/* Ship name chip in the design's colour */
+.ship-chip {
+  display: inline-block;
+  max-width: 100%;
+  height: 28px;
+  line-height: 28px;
+  padding: 0 var(--s3);
+  border-radius: 999px;
+  color: #fff;
+  font-size: var(--t-sm);
+  vertical-align: middle;
+}
+.chip-crimson { background: #b3262c; }
+.chip-kraken { background: #2f5fb8; }
+.chip-emerald { background: #23864a; }
+.chip-golden { background: #d4a72c; color: #2a1f05; }
+.chip-storm { background: #4b2a6e; }
+.chip-iron { background: #0b0b0d; box-shadow: inset 0 0 0 1px var(--line); }

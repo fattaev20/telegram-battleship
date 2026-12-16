@@ -595,13 +595,9 @@ function Results({
 
   return (
     <div class="stack">
-      <section class="card center hero-card">
-        {champ ? (
-          <WinnerShip skin={champ.fx} name={champ.name} />
-        ) : (
-          <div class="huge">{!me ? '🏁' : won ? '🏆' : '⚓'}</div>
-        )}
-        <h2>
+      <section class="card hero-card result-card">
+        <h2 class="result-title">
+          {!me ? '🏁 ' : won ? '🏆 ' : '⚓ '}
           {!me
             ? T('battle_over')
             : won
@@ -610,6 +606,7 @@ function Results({
                 ? T('team_wins', { team: TEAM[game.winnerTeam ?? 0].name })
                 : T('defeated')}
         </h2>
+        {champ && <WinnerShip skin={champ.fx} name={champ.name} />}
       </section>
       <section class="card">
         <ul class="roster">
@@ -723,15 +720,20 @@ function ShipThumb({ skin, big }: { skin?: string; big?: boolean }) {
   );
 }
 
-/** The winner's ship, large, so everyone sees the design. */
+/** The winner's ship picture on the left, who won and with which ship on the right. */
 function WinnerShip({ skin, name }: { skin?: string; name: string }) {
   const s = skinOf(skin);
   return (
     <div class="winner-ship">
       <img src={`/ships/${s.id}.jpg`} alt="" />
-      <span class="one-line">
-        🏆 {name} · {s.fx} {T(`skin_${s.id}` as Key)}
-      </span>
+      <dl>
+        <dt>🏆 {T('res_winner')}</dt>
+        <dd class="one-line">{name}</dd>
+        <dt>🚢 {T('res_ship')}</dt>
+        <dd>
+          <span class={`ship-chip one-line chip-${s.id}`}>{T(`skin_${s.id}` as Key)}</span>
+        </dd>
+      </dl>
     </div>
   );
 }
