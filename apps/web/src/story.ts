@@ -1,5 +1,5 @@
 // "Share to Story": draws a 1080×1920 result picture, uploads it, and opens Telegram's story editor.
-import { type GameView, type PlayerView, key, shipCells, skinColor } from '@battleship/shared';
+import { type GameView, type PlayerView, key, shipCells, skinOf } from '@battleship/shared';
 import { T } from './lang';
 import { WebApp, api, myId } from './tg';
 
@@ -45,7 +45,8 @@ function draw(game: GameView, me: PlayerView, won: boolean): HTMLCanvasElement {
   const x0 = (W - size) / 2;
   const y0 = 500;
   const ships = new Set(b.ships.flatMap((s) => shipCells(s).map(([x, y]) => key(x, y))));
-  const ship = skinColor(b.skin) ?? '#7d8ca3';
+  const ship = skinOf(b.skin).deck;
+  const sail = skinOf(b.skin).sail;
   for (let y = 0; y < n; y++)
     for (let x = 0; x < n; x++) {
       const k = key(x, y);
@@ -56,6 +57,12 @@ function draw(game: GameView, me: PlayerView, won: boolean): HTMLCanvasElement {
       g.beginPath();
       g.roundRect(px, py, cell, cell, cell * 0.18);
       g.fill();
+      if (ships.has(k) && !m) {
+        g.fillStyle = sail;
+        g.beginPath();
+        g.roundRect(px + cell * 0.32, py + cell * 0.32, cell * 0.36, cell * 0.36, cell * 0.08);
+        g.fill();
+      }
       if (m === 'miss') {
         g.fillStyle = 'rgba(232,238,247,0.6)';
         g.beginPath();

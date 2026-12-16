@@ -11,7 +11,8 @@ import {
   shipCells,
   validateFleet,
 } from './game';
-import { Board } from './Board';
+import { Board, type Fx } from './Board';
+import { skinOf } from '@battleship/shared';
 import { useNow, useRoom } from './net';
 import { askWriteAccess, haptic, share } from './tg';
 import { T, TE, lang } from './lang';
@@ -387,6 +388,14 @@ function useHitFeedback(game: GameView, boardId?: string) {
   }, [game.events]);
 }
 
+/** Latest shot's hit effect, for the board it landed on (shooter's design emoji). */
+function fxFor(game: GameView, boardId?: string): Fx | undefined {
+  const ev = game.events[0];
+  if (!ev || !boardId || ev.target !== boardId || ev.result === 'miss') return undefined;
+  const by = game.players.find((p) => p.id === ev.by);
+  return { cells: new Set([key(ev.x, ev.y)]), emoji: skinOf(by?.fx).fx, id: `${ev.by}:${ev.x}:${ev.y}:${game.events.length}:${ev.at ?? ''}` };
+}
+
 function TurnBattle({ game, me, send }: { game: GameView; me?: PlayerView; send: Send }) {
   const now = useNow();
   const mine = holderOf(game, me);
@@ -432,6 +441,7 @@ function TurnBattle({ game, me, send }: { game: GameView; me?: PlayerView; send:
             size={game.cfg.size}
             ships={enemy.ships}
             skin={enemy.skin}
+            fx={fxFor(game, enemy.id)}
             marks={enemy.marks}
             focus={lastShots}
             onCell={myTurn ? (x, y) => (haptic.tap(), send({ t: 'fire', shot: { target: enemy.id, x, y } })) : undefined}
@@ -451,7 +461,7 @@ function TurnBattle({ game, me, send }: { game: GameView; me?: PlayerView; send:
             <span class="card-title">{game.mode === 'teams' ? T('team_fleet') : T('your_fleet')}</span>
             <span class="muted">{T('ships_left', { n: mine.afloat })}</span>
           </div>
-          <Board size={game.cfg.size} ships={mine.ships} skin={mine.skin} marks={mine.marks} focus={incoming} small />
+          <Board size={game.cfg.size} ships={mine.ships} skin={mine.skin} fx={fxFor(game, mine.id)} marks={mine.marks} focus={incoming} small />
         </section>
       )}
     </div>
@@ -520,6 +530,7 @@ function RoyaleBattle({ game, me, send }: { game: GameView; me?: PlayerView; sen
                 size={game.cfg.size}
                 ships={p.ships}
                 skin={p.skin}
+                fx={fxFor(game, p.id)}
                 marks={p.marks}
                 focus={focus}
                 onCell={canFire ? (x, y) => (haptic.tap(), send({ t: 'fire', shot: { target: p.id, x, y } })) : undefined}

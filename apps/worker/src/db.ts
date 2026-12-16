@@ -16,13 +16,13 @@ export async function ensureUser(db: D1Database, u: TgUser, ref?: number): Promi
     .run();
 }
 
-/** Picks a fleet colour. Returns false if it is still locked. '' resets to the default. */
+/** Picks a ship design. Returns false if it is unknown or still locked. */
 export async function setSkin(db: D1Database, id: number, skin: string): Promise<boolean> {
   const s = skinById(skin);
-  if (skin && !s) return false;
+  if (!s) return false;
   const r = await db
     .prepare('UPDATE users SET skin = ?2 WHERE id = ?1 AND referrals >= ?3')
-    .bind(id, s?.id ?? null, s?.need ?? 0)
+    .bind(id, s.id, s.need)
     .run();
   return r.meta.changes > 0;
 }

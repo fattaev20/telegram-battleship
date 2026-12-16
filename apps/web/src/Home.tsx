@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { type Mode, newRoomId } from './game';
-import { SKINS, type Key, nextSkin, skinColor } from '@battleship/shared';
+import { SKINS, type Key, nextSkin, skinOf } from '@battleship/shared';
 import { getJson, invite, postJson } from './tg';
 import { LANGS, LANG_LABEL } from './game';
 import { T, lang, setLang } from './lang';
@@ -61,31 +61,33 @@ function StatsCard({ p }: { p: Profile }) {
   );
 }
 
-/** Referral rewards: fleet colours unlocked by friends who played, plus the invite button. */
-function Rewards({ p, onPick }: { p: Profile; onPick: (skin: string) => void }) {
+/** Referral rewards: ship designs unlocked by friends who played, plus the invite button. */
+function Shipyard({ p, onPick }: { p: Profile; onPick: (skin: string) => void }) {
   const friends = p.me?.referrals ?? 0;
-  const current = p.me?.skin ?? '';
+  const current = skinOf(p.me?.skin).id;
   const next = nextSkin(friends);
-  const options = [{ id: '', need: 0, color: 'var(--ship)' }, ...SKINS];
   return (
     <section class="card">
       <div class="row between">
         <span class="card-title">{T('fleet_colors')}</span>
         <span class="muted">{T('friends_played', { n: friends })}</span>
       </div>
-      <div class="skins">
-        {options.map((s) => {
+      <p class="muted">{T('design_hint')}</p>
+      <div class="yard">
+        {SKINS.map((s) => {
           const locked = friends < s.need;
           return (
             <button
               key={s.id}
-              class={`skin ${s.id === current ? 'on' : ''} ${locked ? 'locked' : ''}`}
-              style={{ '--c': s.id ? skinColor(s.id) : s.color }}
+              class={`ship-card ${s.id === current ? 'on' : ''} ${locked ? 'locked' : ''}`}
               disabled={locked}
               onClick={() => s.id !== current && onPick(s.id)}
             >
-              <span class="dot">{locked ? '🔒' : ''}</span>
-              {locked ? `👥 ${s.need}` : T(`skin_${s.id || 'default'}` as Key)}
+              <img src={`/ships/${s.id}.jpg`} alt="" loading="lazy" />
+              {locked && <span class="lock">🔒 👥 {s.need}</span>}
+              <span class="ship-name">
+                {s.fx} {T(`skin_${s.id}` as Key)}
+              </span>
             </button>
           );
         })}
@@ -182,7 +184,7 @@ export function Home({ open, onTop, refId }: Props) {
             {T('leaderboard')}
           </button>
         </div>
-        {profile && <Rewards p={profile} onPick={pick} />}
+        {profile && <Shipyard p={profile} onPick={pick} />}
         <p class="muted center-text lines-2">{T('tip')}</p>
         <div class="row center-row">
           {LANGS.map((l) => (

@@ -446,15 +446,111 @@ b {
 .cell.live:active {
   background: color-mix(in srgb, var(--accent) 45%, var(--sea));
 }
-.cell.ship {
-  background: var(--ship);
+/* Ships: each cell is a piece of one hull in the owner's design (bow, mid, stern). */
+.cell.ship::before {
+  content: '';
+  position: absolute;
+  inset: 14% -2px;
+  background: var(--deck);
+  box-shadow:
+    inset 0 2px 0 var(--hull),
+    inset 0 -2px 0 var(--hull);
+  border-radius: 0;
 }
-/* Fleet colours (referral rewards): own ships filled, sunk ships outlined in the owner's colour. */
-.skinned .cell.ship:not(.hit):not(.sunk):not(.focus) {
-  background: var(--skin);
+.cell.ship.v::before {
+  inset: -2px 14%;
+  box-shadow:
+    inset 2px 0 0 var(--hull),
+    inset -2px 0 0 var(--hull);
 }
-.skinned .cell.sunk {
-  box-shadow: inset 0 0 0 3px var(--skin);
+.cell.seg-solo::before,
+.cell.seg-stern::before {
+  box-shadow: inset 0 0 0 2px var(--hull) !important;
+}
+.cell.seg-stern::before {
+  left: 8%;
+  border-radius: 40% 0 0 40%;
+}
+.cell.seg-stern.v::before {
+  left: 14%;
+  top: 8%;
+  border-radius: 40% 40% 0 0;
+}
+.cell.seg-bow::before {
+  right: 0;
+  clip-path: polygon(0 0, 55% 0, 100% 50%, 55% 100%, 0 100%);
+  background: linear-gradient(90deg, var(--deck) 40%, var(--hull));
+}
+.cell.seg-bow.v::before {
+  right: 14%;
+  bottom: 0;
+  clip-path: polygon(0 0, 100% 0, 100% 55%, 50% 100%, 0 55%);
+  background: linear-gradient(180deg, var(--deck) 40%, var(--hull));
+}
+.cell.seg-solo::before {
+  inset: 14% 4%;
+  border-radius: 40%;
+  clip-path: none;
+}
+/* Sail across the mast */
+.cell.seg-mid::after,
+.cell.seg-stern::after,
+.cell.seg-solo::after {
+  content: '';
+  position: absolute;
+  left: 38%;
+  right: 38%;
+  top: 6%;
+  bottom: 6%;
+  border-radius: 3px;
+  background: var(--sail);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--hull) 60%, transparent);
+}
+.cell.ship.v.seg-mid::after,
+.cell.ship.v.seg-stern::after,
+.cell.ship.v.seg-solo::after {
+  left: 6%;
+  right: 6%;
+  top: 38%;
+  bottom: 38%;
+}
+.cell .x {
+  position: relative;
+  z-index: 2;
+}
+.cell.ship.hit::before,
+.cell.ship.hit::after {
+  opacity: 0.55;
+}
+.cell.ship.sunk::before,
+.cell.ship.sunk::after {
+  opacity: 0.75;
+  filter: saturate(0.7) brightness(0.8);
+}
+/* Shooter's hit effect */
+.cell .fx {
+  position: absolute;
+  inset: -40%;
+  display: grid;
+  place-items: center;
+  font-size: 180%;
+  z-index: 3;
+  pointer-events: none;
+  animation: fx-pop 0.9s ease-out forwards;
+}
+@keyframes fx-pop {
+  0% {
+    transform: scale(0.3);
+    opacity: 0;
+  }
+  25% {
+    transform: scale(1.25);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1) translateY(-30%);
+    opacity: 0;
+  }
 }
 .cell.miss {
   background: color-mix(in srgb, var(--bg) 70%, var(--sea));
@@ -483,7 +579,7 @@ b {
   animation: boom 0.35s ease-out;
 }
 .cell.ship.focus {
-  background: color-mix(in srgb, var(--accent) 55%, var(--ship));
+  background: color-mix(in srgb, var(--accent) 35%, var(--sea));
   animation: none;
 }
 @keyframes boom {
@@ -811,44 +907,56 @@ b {
   text-overflow: ellipsis;
 }
 
-/* ---------- fleet colours ---------- */
-.skins {
+/* ---------- shipyard ---------- */
+.yard {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   gap: var(--s2);
 }
-.skin {
+.ship-card {
+  position: relative;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: var(--s1);
-  padding: var(--s2) 0;
+  padding: 0;
   border: 0;
   border-radius: var(--r1);
-  background: transparent;
+  overflow: hidden;
+  background: var(--raised);
   color: var(--text);
-  font-size: var(--t-xs);
+  text-align: center;
 }
-.skin .dot {
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
-  background: var(--c);
+.ship-card img {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  display: block;
+}
+.ship-name {
+  padding: 6px 4px;
+  font-size: var(--t-xs);
+  font-weight: 600;
+  line-height: 1.2;
+  min-height: 2.4em;
   display: grid;
   place-items: center;
-  font-size: 13px;
 }
-.skin.on {
-  background: var(--tint);
+.ship-card.on {
+  box-shadow: 0 0 0 2px var(--accent);
 }
-.skin.on .dot {
-  box-shadow: 0 0 0 2px var(--bg2), 0 0 0 4px var(--c);
+.ship-card.locked img {
+  filter: grayscale(1) brightness(0.45);
 }
-.skin.locked .dot {
-  opacity: 0.35;
-}
-.skin.locked {
+.ship-card.locked .ship-name {
   color: var(--hint);
+}
+.lock {
+  position: absolute;
+  top: 35%;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-weight: 700;
+  font-size: var(--t-sm);
 }
 .progress {
   height: 6px;

@@ -60,7 +60,7 @@ export interface Player {
   place?: number;
   /** When the fleet went down (for ranking). */
   outAt?: number;
-  /** Fleet colour id (see skins.ts). */
+  /** Ship design id (see skins.ts). */
   skin?: string;
 }
 
