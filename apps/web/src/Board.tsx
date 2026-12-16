@@ -1,5 +1,5 @@
 import type { Mark, Ship } from '@battleship/shared';
-import { key, shipCells } from '@battleship/shared';
+import { key, shipCells, skinColor } from '@battleship/shared';
 
 interface Props {
   size: number;
@@ -14,9 +14,11 @@ interface Props {
   onCell?: (x: number, y: number) => void;
   small?: boolean;
   dim?: boolean;
+  /** Fleet colour of whoever owns these ships. */
+  skin?: string;
 }
 
-export function Board({ size, ships = [], marks = {}, focus, colors, open, onCell, small, dim }: Props) {
+export function Board({ size, ships = [], marks = {}, focus, colors, open, onCell, small, dim, skin }: Props) {
   const shipAt = new Set(ships.flatMap((s) => shipCells(s).map(([x, y]) => key(x, y))));
   const cells = [];
   for (let y = 0; y < size; y++)
@@ -49,7 +51,7 @@ export function Board({ size, ships = [], marks = {}, focus, colors, open, onCel
       );
     }
   return (
-    <div class={`board${small ? ' small' : ''}${dim ? ' dim' : ''}`} style={{ '--n': size }}>
+    <div class={`board${small ? ' small' : ''}${dim ? ' dim' : ''}${skin ? ' skinned' : ''}`} style={{ '--n': size, '--skin': skinColor(skin) }}>
       {cells}
     </div>
   );

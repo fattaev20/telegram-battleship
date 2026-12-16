@@ -1,26 +1,51 @@
-import type { Game } from '@battleship/shared';
+import { type Game, skinById } from '@battleship/shared';
 import type { TgUser } from './auth';
 import { displayName } from './auth';
 
 const day = (t: number) => new Date(t).toISOString().slice(0, 10);
 
-/** Creates the user on first sight. Credits the inviter once, when a new player arrives via their link. */
+/**
+ * Creates the user on first sight and remembers who invited them.
+ * The inviter is credited later, in recordGame, once the newcomer finishes a game with real players.
+ */
 export async function ensureUser(db: D1Database, u: TgUser, ref?: number): Promise<void> {
   const referredBy = ref && ref !== u.id ? ref : null;
-  const res = await db
+  await db
     .prepare('INSERT OR IGNORE INTO users (id, name, referred_by) VALUES (?1, ?2, ?3)')
     .bind(u.id, displayName(u), referredBy)
     .run();
-  if (res.meta.changes && referredBy) {
-    await db.prepare('UPDATE users SET referrals = referrals + 1 WHERE id = ?1').bind(referredBy).run();
-  }
 }
 
+/** Picks a fleet colour. Returns false if it is still locked. '' resets to the default. */
+export async function setSkin(db: D1Database, id: number, skin: string): Promise<boolean> {
+  const s = skinById(skin);
+  if (skin && !s) return false;
+  const r = await db
+    .prepare('UPDATE users SET skin = ?2 WHERE id = ?1 AND referrals >= ?3')
+    .bind(id, s?.id ?? null, s?.need ?? 0)
+    .run();
+  return r.meta.changes > 0;
+}
+
+export async function getSkin(db: D1Database, id: number): Promise<string | undefined> {
+  const r = await db.prepare('SELECT skin FROM users WHERE id = ?1').bind(id).first<{ skin: string | null }>();
+  return r?.skin ?? undefined;
+}
+
+/** An inviter whose friend just finished their first real game. */
+export interface Credit {
+  inviter: number;
+  friend: number;
+  /** Inviter's friend count after this game. */
+  referrals: number;
+}
+
+/** Records a finished game. Returns inviters credited by it (for "colour unlocked" messages). */
 export async function recordGame(
   db: D1Database,
   g: Game,
   chat?: { chatId: number; title?: string; public?: boolean },
-): Promise<void> {
+): Promise<Credit[]> {
   const now = Date.now();
   // Games against bots only (practice, bot-filled lobbies) don't count: no farming wins for the leaderboard.
   const humans = g.players.filter((p) => !p.bot).length;
@@ -29,11 +54,37 @@ export async function recordGame(
       .prepare('INSERT INTO daily_stats (day, battles) VALUES (?1, 1) ON CONFLICT(day) DO UPDATE SET battles = battles + 1')
       .bind(day(now))
       .run();
-    return;
+    return [];
   }
   const today = day(now);
   const yesterday = day(now - 86_400_000);
   const stmts: D1PreparedStatement[] = [];
+  // First real game of an invited player: credit their inviter. Runs before games are counted below.
+  const ids = g.players.filter((p) => !p.bot).map((p) => Number(p.id)).filter(Number.isSafeInteger);
+  const fresh = ids.length
+    ? (
+        await db
+          .prepare(
+            `SELECT id AS friend, referred_by AS inviter FROM users
+             WHERE id IN (SELECT value FROM json_each(?1)) AND games = 0 AND referred_by IS NOT NULL`,
+          )
+          .bind(JSON.stringify(ids))
+          .all<{ friend: number; inviter: number }>()
+      ).results
+    : [];
+  if (fresh.length) {
+    stmts.push(
+      db
+        .prepare(
+          `WITH fresh AS (
+             SELECT referred_by AS r FROM users
+             WHERE id IN (SELECT value FROM json_each(?1)) AND games = 0 AND referred_by IS NOT NULL)
+           UPDATE users SET referrals = referrals + (SELECT COUNT(*) FROM fresh WHERE r = users.id)
+           WHERE id IN (SELECT r FROM fresh)`,
+        )
+        .bind(JSON.stringify(ids)),
+    );
+  }
   for (const p of g.players) {
     if (p.bot) continue;
     const id = Number(p.id);
@@ -88,6 +139,13 @@ export async function recordGame(
     );
     await db.batch(stmts);
   }
+  if (!fresh.length) return [];
+  const counts = await db
+    .prepare('SELECT id, referrals FROM users WHERE id IN (SELECT value FROM json_each(?1))')
+    .bind(JSON.stringify(fresh.map((f) => f.inviter)))
+    .all<{ id: number; referrals: number }>();
+  const by = new Map(counts.results.map((r) => [r.id, r.referrals]));
+  return fresh.map((f) => ({ ...f, referrals: by.get(f.inviter) ?? 0 }));
 }
 
 export interface Stats {
@@ -100,6 +158,7 @@ export interface Stats {
   streak: number;
   best_streak: number;
   referrals: number;
+  skin: string | null;
 }
 
 export async function getStats(db: D1Database, id: number): Promise<Stats | null> {

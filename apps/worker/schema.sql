@@ -10,6 +10,7 @@ CREATE TABLE IF NOT EXISTS users (
   last_day TEXT,
   referred_by INTEGER,
   referrals INTEGER NOT NULL DEFAULT 0,
+  skin TEXT,
   created_at INTEGER NOT NULL DEFAULT (unixepoch())
 );
 CREATE INDEX IF NOT EXISTS users_wins ON users (wins DESC);

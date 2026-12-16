@@ -1,9 +1,9 @@
 import { webhookCallback } from 'grammy';
 import { langOf, modeFromRoomId } from '@battleship/shared';
 import { displayName, verifyInitData } from './auth';
-import { bragArticle, challengeArticle, makeBot, setupBot } from './bot';
+import { bragArticle, challengeArticle, inviteArticle, makeBot, setupBot } from './bot';
 import { tg } from './tg';
-import { ensureUser, getProfile, topGroups, topPlayers } from './db';
+import { ensureUser, getProfile, getSkin, setSkin, topGroups, topPlayers } from './db';
 import type { Env } from './env';
 
 export { Room } from './room';
@@ -46,7 +46,9 @@ export default {
           if (!modeFromRoomId(room)) return json({ error: 'bad room' }, 400);
           const ref = Number(url.searchParams.get('ref')) || undefined;
           ctx.waitUntil(ensureUser(env.DB, user, ref).catch((e) => console.error('ensureUser', e)));
+          const skin = await getSkin(env.DB, user.id).catch(() => undefined);
           const headers = new Headers(req.headers);
+          if (skin) headers.set('x-user-skin', skin);
           headers.set('x-user-id', String(user.id));
           headers.set('x-user-name', displayName(user));
           headers.set('x-user-lang', url.searchParams.get('lang') || user.language_code || '');
@@ -59,13 +61,24 @@ export default {
         case '/api/share': {
           // Prepared message for WebApp.shareMessage(): the Mini App stays open while the user picks a chat.
           const room = url.searchParams.get('room') ?? '';
-          if (!modeFromRoomId(room)) return json({ error: 'bad room' }, 400);
+          if (!modeFromRoomId(room) && !url.searchParams.get('invite')) return json({ error: 'bad room' }, 400);
           // Clamp the bragging numbers to something a real game can produce.
           const brag = url.searchParams
             .get('brag')
             ?.split(':')
             .map((n) => Math.max(0, Math.min(1000, Math.floor(Number(n)) || 0)));
           if (brag) brag[1] = Math.min(brag[1], brag[0]);
+          const L = langOf(url.searchParams.get('lang') || user.language_code);
+          if (url.searchParams.get('invite')) {
+            const prepared = (await tg(env.BOT_TOKEN, 'savePreparedInlineMessage', {
+              user_id: user.id,
+              result: inviteArticle(env, user, L),
+              allow_user_chats: true,
+              allow_group_chats: true,
+              allow_channel_chats: true,
+            })) as { id: string } | undefined;
+            return json({ id: prepared?.id ?? null });
+          }
           const result = brag
             ? bragArticle(env, room, user, brag[0] || 0, brag[1] || 0, brag[2] === 1, langOf(url.searchParams.get('lang') || user.language_code))
             : challengeArticle(env, room, user, langOf(url.searchParams.get('lang') || user.language_code));
@@ -78,8 +91,17 @@ export default {
           })) as { id: string } | undefined;
           return json({ id: prepared?.id ?? null });
         }
-        case '/api/me':
+        case '/api/me': {
+          // Opened from a friend's invite link (startapp=r_<id>): remember who brought them.
+          const ref = Number(url.searchParams.get('ref')) || undefined;
+          if (ref) await ensureUser(env.DB, user, ref);
           return json(await getProfile(env.DB, user.id));
+        }
+        case '/api/skin': {
+          if (req.method !== 'POST') return json({ error: 'method' }, 405);
+          const ok = await setSkin(env.DB, user.id, url.searchParams.get('skin') ?? '');
+          return ok ? json({ ok }) : json({ error: 'locked' }, 403);
+        }
         case '/api/top': {
           // No Telegram ids leave the server: only names, counts and whether a row is you.
           const [players, groups] = await Promise.all([topPlayers(env.DB), topGroups(env.DB)]);

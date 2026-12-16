@@ -350,6 +350,7 @@ function FleetEditor({ game, me, send }: { game: GameView; me: PlayerView; send:
       <Board
         size={game.cfg.size}
         ships={ready ? (holder?.ships ?? fleet) : fleet}
+        skin={holder?.skin}
         focus={focus}
         onCell={ready ? undefined : onCell}
       />
@@ -429,6 +430,7 @@ function TurnBattle({ game, me, send }: { game: GameView; me?: PlayerView; send:
           <Board
             size={game.cfg.size}
             ships={enemy.ships}
+            skin={enemy.skin}
             marks={enemy.marks}
             focus={lastShots}
             onCell={myTurn ? (x, y) => (haptic.tap(), send({ t: 'fire', shot: { target: enemy.id, x, y } })) : undefined}
@@ -448,7 +450,7 @@ function TurnBattle({ game, me, send }: { game: GameView; me?: PlayerView; send:
             <span class="card-title">{game.mode === 'teams' ? T('team_fleet') : T('your_fleet')}</span>
             <span class="muted">{T('ships_left', { n: mine.afloat })}</span>
           </div>
-          <Board size={game.cfg.size} ships={mine.ships} marks={mine.marks} focus={incoming} small />
+          <Board size={game.cfg.size} ships={mine.ships} skin={mine.skin} marks={mine.marks} focus={incoming} small />
         </section>
       )}
     </div>
@@ -516,6 +518,7 @@ function RoyaleBattle({ game, me, send }: { game: GameView; me?: PlayerView; sen
               <Board
                 size={game.cfg.size}
                 ships={p.ships}
+                skin={p.skin}
                 marks={p.marks}
                 focus={focus}
                 onCell={canFire ? (x, y) => (haptic.tap(), send({ t: 'fire', shot: { target: p.id, x, y } })) : undefined}

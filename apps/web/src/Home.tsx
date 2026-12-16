@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { type Mode, newRoomId } from './game';
-import { getJson } from './tg';
+import { SKINS, type Key, nextSkin, skinColor } from '@battleship/shared';
+import { getJson, invite, postJson } from './tg';
 import { LANGS, LANG_LABEL } from './game';
 import { T, lang, setLang } from './lang';
 
@@ -12,6 +13,7 @@ interface Stats {
   streak: number;
   best_streak: number;
   referrals: number;
+  skin: string | null;
 }
 
 interface Profile {
@@ -44,7 +46,6 @@ function StatsCard({ p }: { p: Profile }) {
     <section class="card">
       <div class="row between">
         <span class="card-title">{T('your_stats')}</span>
-        {me.referrals > 0 && <span class="muted">{T('recruited', { n: me.referrals })}</span>}
       </div>
       <div class="tiles">
         {tiles.map(([icon, value, label]) => (
@@ -60,7 +61,56 @@ function StatsCard({ p }: { p: Profile }) {
   );
 }
 
+/** Referral rewards: fleet colours unlocked by friends who played, plus the invite button. */
+function Rewards({ p, onPick }: { p: Profile; onPick: (skin: string) => void }) {
+  const friends = p.me?.referrals ?? 0;
+  const current = p.me?.skin ?? '';
+  const next = nextSkin(friends);
+  const options = [{ id: '', need: 0, color: 'var(--ship)' }, ...SKINS];
+  return (
+    <section class="card">
+      <div class="row between">
+        <span class="card-title">{T('fleet_colors')}</span>
+        <span class="muted">{T('friends_played', { n: friends })}</span>
+      </div>
+      <div class="skins">
+        {options.map((s) => {
+          const locked = friends < s.need;
+          return (
+            <button
+              key={s.id}
+              class={`skin ${s.id === current ? 'on' : ''} ${locked ? 'locked' : ''}`}
+              style={{ '--c': s.id ? skinColor(s.id) : s.color }}
+              disabled={locked}
+              onClick={() => s.id !== current && onPick(s.id)}
+            >
+              <span class="dot">{locked ? '🔒' : ''}</span>
+              {locked ? `👥 ${s.need}` : T(`skin_${s.id || 'default'}` as Key)}
+            </button>
+          );
+        })}
+      </div>
+      {next ? (
+        <>
+          <div class="progress">
+            <span style={{ width: `${(100 * friends) / next.need}%` }} />
+          </div>
+          <p class="muted lines-2">
+            {T('next_reward', { n: next.need - friends, skin: T(`skin_${next.id}` as Key) })}. {T('rewards_how')}
+          </p>
+        </>
+      ) : (
+        <p class="muted">{T('all_rewards')}</p>
+      )}
+      <button class="btn primary wide" onClick={invite}>
+        {T('btn_invite')}
+      </button>
+    </section>
+  );
+}
+
 interface Props {
+  refId?: string;
   open: (room: string, opts?: { quick?: boolean; practice?: boolean }) => void;
   onTop: () => void;
 }
@@ -80,12 +130,18 @@ function Option({ label, sub, onClick }: { label: string; sub: string; onClick: 
   );
 }
 
-export function Home({ open, onTop }: Props) {
+export function Home({ open, onTop, refId }: Props) {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
-    getJson<Profile>('/api/me').then(setProfile, () => {});
+    getJson<Profile>('/api/me', refId ? { ref: refId } : {}).then(setProfile, () => {});
   }, []);
+  const pick = (skin: string) => {
+    if (!profile?.me) return;
+    const before = profile;
+    setProfile({ ...profile, me: { ...profile.me, skin } });
+    postJson('/api/skin', { skin }).catch(() => setProfile(before));
+  };
 
   const create = (mode: Mode) => open(newRoomId(mode));
   const quick = async () => {
@@ -126,6 +182,7 @@ export function Home({ open, onTop }: Props) {
             {T('leaderboard')}
           </button>
         </div>
+        {profile && <Rewards p={profile} onPick={pick} />}
         <p class="muted center-text lines-2">{T('tip')}</p>
         <div class="row center-row">
           {LANGS.map((l) => (

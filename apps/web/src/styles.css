@@ -449,6 +449,13 @@ b {
 .cell.ship {
   background: var(--ship);
 }
+/* Fleet colours (referral rewards): own ships filled, sunk ships outlined in the owner's colour. */
+.skinned .cell.ship:not(.hit):not(.sunk):not(.focus) {
+  background: var(--skin);
+}
+.skinned .cell.sunk {
+  box-shadow: inset 0 0 0 3px var(--skin);
+}
 .cell.miss {
   background: color-mix(in srgb, var(--bg) 70%, var(--sea));
 }
@@ -802,4 +809,55 @@ b {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* ---------- fleet colours ---------- */
+.skins {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: var(--s2);
+}
+.skin {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s1);
+  padding: var(--s2) 0;
+  border: 0;
+  border-radius: var(--r1);
+  background: transparent;
+  color: var(--text);
+  font-size: var(--t-xs);
+}
+.skin .dot {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--c);
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+}
+.skin.on {
+  background: var(--tint);
+}
+.skin.on .dot {
+  box-shadow: 0 0 0 2px var(--bg2), 0 0 0 4px var(--c);
+}
+.skin.locked .dot {
+  opacity: 0.35;
+}
+.skin.locked {
+  color: var(--hint);
+}
+.progress {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--line);
+  overflow: hidden;
+}
+.progress > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
 }
