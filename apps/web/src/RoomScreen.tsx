@@ -595,19 +595,17 @@ function Results({
 
   return (
     <div class="stack">
-      <section class="card hero-card result-card">
-        <h2 class="result-title">
-          {!me ? '🏁 ' : won ? '🏆 ' : '⚓ '}
-          {!me
-            ? T('battle_over')
-            : won
-              ? T('victory')
-              : game.mode === 'teams'
-                ? T('team_wins', { team: TEAM[game.winnerTeam ?? 0].name })
-                : T('defeated')}
-        </h2>
-        {champ && <WinnerShip skin={champ.fx} name={champ.name} />}
-      </section>
+      <h2 class="result-title">
+        {!me ? '🏁 ' : won ? '🏆 ' : '⚓ '}
+        {!me
+          ? T('battle_over')
+          : won
+            ? T('victory')
+            : game.mode === 'teams'
+              ? T('team_wins', { team: TEAM[game.winnerTeam ?? 0].name })
+              : T('defeated')}
+      </h2>
+      {champ && <WinnerShip skin={champ.fx} name={champ.name} />}
       <section class="card">
         <ul class="roster">
           {ranked.map((p, i) => (
