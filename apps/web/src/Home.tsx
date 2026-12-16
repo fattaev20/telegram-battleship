@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { type Mode, newRoomId } from './game';
-import { getJson } from './tg';
+import { getJson, myId } from './tg';
 import { LANGS, LANG_LABEL } from './game';
 import { T, lang, setLang } from './lang';
 
@@ -104,12 +104,8 @@ export function Home({ open, onTop }: Props) {
         <div class="logo">⚓</div>
         <h1>{T('title')}</h1>
         {profile && (
-          <p class="muted lines-2">
-            {T('community', {
-              p: profile.community.players,
-              a: profile.community.activeToday,
-              b: profile.community.battlesToday,
-            })}
+          <p class="muted one-line">
+            {T('community', { p: profile.community.players, b: profile.community.battlesTotal })}
           </p>
         )}
       </header>
@@ -153,6 +149,11 @@ export function Top({ onBack }: { onBack: () => void }) {
     getJson<typeof data>('/api/top').then(setData, () => {});
   }, []);
   const medals = ['🥇', '🥈', '🥉'];
+  const rows =
+    data &&
+    (tab === 'players'
+      ? data.players.map((r) => ({ key: String(r.id), name: r.name, value: r.wins, me: String(r.id) === myId }))
+      : data.groups.map((r) => ({ key: String(r.chat_id), name: r.title, value: r.games, me: false })));
   return (
     <div class="screen">
       <header class="bar">
@@ -162,30 +163,37 @@ export function Top({ onBack }: { onBack: () => void }) {
         <b>{T('leaderboard')}</b>
         <span />
       </header>
-      <div class="tabs">
-        <button class={`tab ${tab === 'players' ? 'active' : ''}`} onClick={() => setTab('players')}>
-          {T('tab_players')}
-        </button>
-        <button class={`tab ${tab === 'groups' ? 'active' : ''}`} onClick={() => setTab('groups')}>
-          {T('tab_groups')}
-        </button>
+      <div class="stack">
+        <div class="tabs">
+          <button class={`tab ${tab === 'players' ? 'active' : ''}`} onClick={() => setTab('players')}>
+            {T('tab_players')}
+          </button>
+          <button class={`tab ${tab === 'groups' ? 'active' : ''}`} onClick={() => setTab('groups')}>
+            {T('tab_groups')}
+          </button>
+        </div>
+        <section class="card lb">
+          {!rows ? (
+            <div class="spinner" />
+          ) : (
+            <>
+              <div class="lb-head">
+                <span class="lb-rank">#</span>
+                <span class="lb-name">{tab === 'players' ? T('col_player') : T('col_group')}</span>
+                <span class="lb-value">{tab === 'players' ? T('col_wins') : T('col_battles')}</span>
+              </div>
+              {rows.length === 0 && <p class="muted center-text">{T('lb_empty')}</p>}
+              {rows.map((r, i) => (
+                <div key={r.key} class={`lb-row ${i < 3 ? 'podium' : ''} ${r.me ? 'me' : ''}`}>
+                  <span class="lb-rank">{medals[i] ?? i + 1}</span>
+                  <span class="lb-name">{r.name}</span>
+                  <span class="lb-value">{r.value}</span>
+                </div>
+              ))}
+            </>
+          )}
+        </section>
       </div>
-      <section class="card">
-        {!data ? (
-          <div class="spinner" />
-        ) : (
-          <ul class="roster">
-            {(tab === 'players' ? data.players : data.groups).map((r, i) => (
-              <li key={i}>
-                <span>
-                  {medals[i] ?? `${i + 1}.`} {'name' in r ? r.name : r.title}
-                </span>
-                <span class="muted">{'wins' in r ? T('n_wins', { n: r.wins }) : T('n_battles', { n: r.games })}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
     </div>
   );
 }

@@ -34,7 +34,7 @@ export function makeBot(env: Env): Bot {
           (me.referrals ? t(L, 'st_refs', { n: me.referrals }) : '') +
           '\n\n'
         : '';
-    const world = t(L, 'world', { p: p.community.players, b: p.community.battlesToday }) + '\n\n';
+    const world = t(L, 'community', { p: p.community.players, b: p.community.battlesTotal }) + '\n\n';
     await ctx.reply(
       `⚓ <b>${t(L, 'title')}</b>\n\n${t(L, 'start_intro')}\n\n` + mine + world + t(L, 'start_howto', { bot: esc(env.BOT_USERNAME) }),
       {
