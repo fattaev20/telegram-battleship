@@ -7,6 +7,7 @@ export type ClientMsg =
   | { t: 'start' }
   | { t: 'fire'; shot: Shot }
   | { t: 'addBot' }
+  | { t: 'extend' }
   | { t: 'kick'; id: string }
   | { t: 'ping'; shot: Shot }
   | { t: 'rematch' };

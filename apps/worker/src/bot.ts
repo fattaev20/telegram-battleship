@@ -1,6 +1,7 @@
 import { Bot, type Context, InlineKeyboard } from 'grammy';
 import type { InlineQueryResultArticle } from 'grammy/types';
 import { type Mode, newRoomId } from '@battleship/shared';
+import { refreshBoard } from './board';
 import { ensureUser, topInGroup, topPlayers } from './db';
 import { appLink, type Env, roomPayload } from './env';
 import { esc } from './tg';
@@ -35,16 +36,12 @@ export function makeBot(env: Env): Bot {
     );
   });
 
-  const lobby = (mode: Mode) => async (ctx: Context) => {
-    if (!ctx.chat || ctx.chat.type === 'private' || !ctx.from) {
-      await ctx.reply('Use this in a group. In private chat, tap Play or challenge a friend.', {
-        reply_markup: new InlineKeyboard().url('⚓ Play', appLink(env)).row().switchInline('⚔️ Challenge a friend', ''),
-      });
-      return;
-    }
+  /** Posts a live lobby card in a group and binds it to a fresh room. */
+  const openLobby = async (ctx: Context, mode: Mode) => {
+    if (!ctx.chat || !ctx.from) return;
     const roomId = newRoomId(mode);
     const link = appLink(env, roomPayload(roomId, ctx.from.id));
-    const msg = await ctx.reply(`<b>${MODES[mode].title}</b> · ${MODES[mode].blurb}\n\nTap to join!`, {
+    const msg = await ctx.api.sendMessage(ctx.chat.id, `<b>${MODES[mode].title}</b> · ${MODES[mode].blurb}\n\nTap to join!`, {
       parse_mode: 'HTML',
       reply_markup: new InlineKeyboard().url('⚓ Join battle', link),
     });
@@ -55,6 +52,35 @@ export function makeBot(env: Env): Bot {
       body: JSON.stringify({ roomId, card: { chatId: ctx.chat.id, messageId: msg.message_id, title, inviter: ctx.from.id } }),
     });
   };
+
+  const lobby = (mode: Mode) => async (ctx: Context) => {
+    if (!ctx.chat || ctx.chat.type === 'private' || !ctx.from) {
+      await ctx.reply('Use this in a group. In private chat, tap Play or challenge a friend.', {
+        reply_markup: new InlineKeyboard().url('⚓ Play', appLink(env)).row().switchInline('⚔️ Challenge a friend', ''),
+      });
+      return;
+    }
+    await openLobby(ctx, mode);
+  };
+
+  bot.command('board', async (ctx) => {
+    if (ctx.chat.type === 'private') return ctx.reply('Use /board in a group to post its live scoreboard.');
+    await refreshBoard(env, ctx.chat.id, 'title' in ctx.chat ? ctx.chat.title : undefined, true);
+  });
+
+  // "+30s" on a lobby card: anyone in the chat can buy more time to join.
+  bot.callbackQuery(/^ext:([dft][A-Za-z0-9]{8})$/, async (ctx) => {
+    const roomId = ctx.match[1];
+    const res = await env.ROOM.get(env.ROOM.idFromName(roomId)).fetch('https://room/extend', { method: 'POST' });
+    const r = (await res.json()) as { secs?: number; error?: string };
+    await ctx.answerCallbackQuery({ text: r.error ?? `⏱ +30s! Starts in ${r.secs}s` });
+  });
+
+  // Scoreboard buttons: start a new lobby right in the group.
+  bot.callbackQuery(/^new:(ffa|duel|teams)$/, async (ctx) => {
+    await ctx.answerCallbackQuery();
+    if (ctx.chat && ctx.chat.type !== 'private') await openLobby(ctx, ctx.match[1] as Mode);
+  });
 
   bot.command(['battle', 'ffa', 'party'], lobby('ffa'));
   bot.command('duel', lobby('duel'));
@@ -75,7 +101,7 @@ export function makeBot(env: Env): Bot {
 
   bot.command('help', (ctx) =>
     ctx.reply(
-      '/battle — free-for-all lobby (3–6)\n/duel — 1v1 lobby\n/teams — 2v2 / 3v3 lobby\n/top — leaderboard\n\nOr type @' +
+      '/battle — free-for-all lobby (3–6)\n/duel — 1v1 lobby\n/teams — 2v2 / 3v3 lobby\n/top — leaderboard\n/board — live group scoreboard\n\nOr type @' +
         env.BOT_USERNAME +
         ' in any chat to send a challenge.',
     ),
@@ -112,13 +138,14 @@ export async function setupBot(env: Env, origin: string): Promise<unknown> {
   const bot = new Bot(env.BOT_TOKEN);
   await bot.api.setWebhook(`${origin}/tg/${env.WEBHOOK_SECRET}`, {
     secret_token: env.WEBHOOK_SECRET,
-    allowed_updates: ['message', 'inline_query', 'chosen_inline_result'],
+    allowed_updates: ['message', 'inline_query', 'chosen_inline_result', 'callback_query'],
   });
   await bot.api.setMyCommands([
     { command: 'battle', description: 'Free-for-all lobby (3–6 players)' },
     { command: 'duel', description: '1v1 lobby' },
     { command: 'teams', description: 'Team battle lobby (2v2 / 3v3)' },
     { command: 'top', description: 'Leaderboard' },
+    { command: 'board', description: 'Post the live group scoreboard' },
     { command: 'help', description: 'How to play' },
   ]);
   // "Play" button next to the message box in private chat.

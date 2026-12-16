@@ -6,6 +6,12 @@ export type Phase = 'lobby' | 'placing' | 'playing' | 'finished';
 
 /** Time everyone gets to arrange their fleet once the battle is called. */
 export const PLACE_MS = 30_000;
+/** Group lobbies (3+ players) wait this long for people to join, extendable. */
+export const LOBBY_MS = 60_000;
+export const EXTEND_MS = 30_000;
+export const MAX_LOBBY_MS = 5 * 60_000;
+
+const BOT_NAMES = ['Admiral Byte', 'Captain Pixel', 'Sea Wolf', 'Iron Anchor', 'Storm Petrel', 'Old Kraken'];
 
 export interface Ship {
   x: number;
@@ -217,6 +223,29 @@ export function addPlayer(g: Game, id: string, name: string, bot = false): strin
   return null;
 }
 
+export function addBot(g: Game, rng: Rng = Math.random): string | null {
+  const n = g.players.filter((p) => p.bot).length;
+  const id = `bot-${n + 1}`;
+  const err = addPlayer(g, id, `🤖 ${BOT_NAMES[n % BOT_NAMES.length]}`, true);
+  if (!err) setFleet(g, id, randomFleet(g.cfg, rng));
+  return err;
+}
+
+export const hasJoinTimer = (g: Game) => g.mode !== 'duel';
+
+/** Starts the join countdown for group lobbies once the first player is in. */
+export function armLobby(g: Game, now: number): void {
+  if (g.phase === 'lobby' && hasJoinTimer(g) && !g.deadline && g.players.length) g.deadline = now + LOBBY_MS;
+}
+
+export function extendLobby(g: Game, now: number): string | null {
+  if (g.phase !== 'lobby' || !hasJoinTimer(g)) return 'Nothing to extend';
+  const next = Math.max(g.deadline, now) + EXTEND_MS;
+  if (next - now > MAX_LOBBY_MS) return 'Join time is already at the maximum';
+  g.deadline = next;
+  return null;
+}
+
 export function removePlayer(g: Game, id: string): void {
   if (g.phase !== 'lobby') return;
   g.players = g.players.filter((p) => p.id !== id);
@@ -417,6 +446,15 @@ export function resolveRound(g: Game, now: number, rng: Rng = Math.random): void
 
 /** Called when the turn timer runs out. */
 export function timeout(g: Game, now: number, rng: Rng = Math.random): void {
+  if (g.phase === 'lobby') {
+    // Join time is up: fill empty seats up to the minimum (and an even count for teams) with bots, then go.
+    if (!hasJoinTimer(g) || !g.players.some((p) => !p.bot)) return;
+    while (g.players.length < g.cfg.minPlayers || (g.mode === 'teams' && g.players.length % 2)) {
+      if (addBot(g, rng)) break;
+    }
+    start(g, now, rng);
+    return;
+  }
   if (g.phase === 'placing') {
     // Time's up: anyone still arranging gets a random fleet.
     for (const p of g.players) {

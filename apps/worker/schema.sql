@@ -17,7 +17,8 @@ CREATE INDEX IF NOT EXISTS users_wins ON users (wins DESC);
 CREATE TABLE IF NOT EXISTS groups (
   chat_id INTEGER PRIMARY KEY,
   title TEXT,
-  games INTEGER NOT NULL DEFAULT 0
+  games INTEGER NOT NULL DEFAULT 0,
+  board_msg INTEGER
 );
 CREATE INDEX IF NOT EXISTS groups_games ON groups (games DESC);
 
@@ -28,3 +29,12 @@ CREATE TABLE IF NOT EXISTS group_players (
   games INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (chat_id, user_id)
 );
+
+-- Group scoreboard widget
+CREATE TABLE IF NOT EXISTS live_games (
+  room TEXT PRIMARY KEY,
+  chat_id INTEGER NOT NULL,
+  summary TEXT NOT NULL,
+  updated INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS live_games_chat ON live_games (chat_id, updated);

@@ -1,13 +1,19 @@
 import { DurableObject } from 'cloudflare:workers';
 import {
+  addBot,
   addPlayer,
   advance,
+  armLobby,
+  extendLobby,
+  hasJoinTimer,
   botTurn,
   type ClientMsg,
   createGame,
   fire,
   type Game,
   getPlayer,
+  key,
+  shipCells,
   modeFromRoomId,
   randomFleet,
   removePlayer,
@@ -21,6 +27,7 @@ import {
   viewFor,
 } from '@battleship/shared';
 import { recordGame } from './db';
+import { refreshBoard, setLive } from './board';
 import { appLink, type Env, roomPayload } from './env';
 import { esc, tg } from './tg';
 
@@ -37,6 +44,9 @@ interface Meta {
   /** Invites sent through inline mode / in-app sharing; edited live like the group card. */
   inline?: string[];
   inviter?: number;
+  /** Phase at the last commit, to detect transitions. */
+  phase?: string;
+  boardAt?: number;
   recorded?: boolean;
 }
 
@@ -45,13 +55,13 @@ interface Attachment {
   name: string;
 }
 
-const BOT_NAMES = ['Admiral Byte', 'Captain Pixel', 'Sea Wolf', 'Iron Anchor', 'Storm Petrel', 'Old Kraken'];
 const BOT_DELAY_MS = 900;
 
 /** One Durable Object per match/lobby. Holds the authoritative game and every player's WebSocket. */
 export class Room extends DurableObject<Env> {
   private game: Game | null = null;
   private meta: Meta = {};
+  private recording?: Promise<void>;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -81,11 +91,18 @@ export class Room extends DurableObject<Env> {
       this.ctx.waitUntil(this.updateCard());
       return new Response('ok');
     }
+    if (url.pathname === '/extend') {
+      const g = this.game;
+      const err = g ? extendLobby(g, Date.now()) : 'This battle is gone';
+      if (!err) await this.commit(true);
+      const secs = g ? Math.max(0, Math.round((g.deadline - Date.now()) / 1000)) : 0;
+      return Response.json(err ? { error: err } : { secs });
+    }
     if (url.pathname === '/init') {
       const { roomId, card } = (await req.json()) as { roomId: string; card: Card };
       if (!this.ensure(roomId)) return new Response('bad room', { status: 400 });
       this.meta.card = card;
-      await this.save();
+      await this.commit(true);
       return new Response('ok');
     }
 
@@ -147,13 +164,14 @@ export class Room extends DurableObject<Env> {
           err = 'Join first';
           break;
         }
-        const n = g.players.filter((p) => p.bot).length;
-        const botId = `bot-${n + 1}`;
-        err = addPlayer(g, botId, `🤖 ${BOT_NAMES[n % BOT_NAMES.length]}`, true);
-        if (!err) setFleet(g, botId, randomFleet(g.cfg));
+        err = addBot(g);
         cardChanged = true;
         break;
       }
+      case 'extend':
+        err = getPlayer(g, me.id) ? extendLobby(g, now) : 'Join first';
+        cardChanged = true;
+        break;
       case 'kick':
         if (isHost && msg.id !== me.id) removePlayer(g, msg.id);
         cardChanged = true;
@@ -191,31 +209,49 @@ export class Room extends DurableObject<Env> {
 
   async alarm(): Promise<void> {
     const g = this.game;
-    if (!g || (g.phase !== 'playing' && g.phase !== 'placing')) return;
+    if (!g) return;
     const now = Date.now();
-    if (g.phase === 'placing' || !botTurn(g, now)) {
-      if (now >= g.deadline - 250) timeout(g, now);
-    }
-    await this.commit(false);
+    const due = now >= g.deadline - 250;
+    let card = false;
+    if (g.phase === 'lobby') {
+      if (!g.deadline) return;
+      if (due) timeout(g, now);
+      else card = true; // refresh the countdown on chat cards
+    } else if (g.phase === 'placing') {
+      if (due) timeout(g, now);
+    } else if (g.phase === 'playing') {
+      if (!botTurn(g, now) && due) timeout(g, now);
+    } else return;
+    await this.commit(card);
   }
 
   /** Auto-start, persist, notify, schedule timers, record results. */
   private async commit(cardChanged: boolean): Promise<void> {
     const g = this.game!;
-    const prevPhase = g.phase;
-    if (shouldAutoStart(g)) start(g, Date.now());
-    advance(g, Date.now());
-    if (prevPhase !== g.phase) cardChanged = true;
-    if (prevPhase === 'lobby' && g.phase !== 'lobby') this.ctx.waitUntil(this.notifyStart());
+    const now = Date.now();
+    armLobby(g, now);
+    if (shouldAutoStart(g)) start(g, now);
+    advance(g, now);
+    const prevPhase = this.meta.phase ?? 'lobby';
+    const phaseChanged = prevPhase !== g.phase;
+    if (phaseChanged) cardChanged = true;
+    if (prevPhase === 'lobby' && g.phase !== 'lobby' && g.phase !== 'finished') this.ctx.waitUntil(this.notifyStart());
+    this.meta.phase = g.phase;
+    // Group scoreboard: on every phase change, and at most every 10 s mid-game.
+    if (this.meta.card && (phaseChanged || cardChanged || now - (this.meta.boardAt ?? 0) > 10_000)) {
+      this.meta.boardAt = now;
+      this.ctx.waitUntil(this.syncBoard().catch((e) => console.error('board', e)));
+    }
 
     if (g.phase === 'finished' && !this.meta.recorded) {
       this.meta.recorded = true;
       cardChanged = true;
-      this.ctx.waitUntil(
-        recordGame(this.env.DB, g, this.meta.card && { chatId: this.meta.card.chatId, title: this.meta.card.title }).catch(
-          (e) => console.error('record', e),
-        ),
-      );
+      this.recording = recordGame(
+        this.env.DB,
+        g,
+        this.meta.card && { chatId: this.meta.card.chatId, title: this.meta.card.title },
+      ).catch((e) => console.error('record', e));
+      this.ctx.waitUntil(this.recording);
       this.ctx.waitUntil(this.postResults());
     }
 
@@ -229,6 +265,11 @@ export class Room extends DurableObject<Env> {
     const g = this.game!;
     if (g.phase === 'placing') {
       await this.ctx.storage.setAlarm(g.deadline);
+      return;
+    }
+    if (g.phase === 'lobby' && g.deadline) {
+      const hasCards = !!this.meta.card || !!this.meta.inline?.length;
+      await this.ctx.storage.setAlarm(hasCards ? Math.min(g.deadline, Date.now() + 15_000) : g.deadline);
       return;
     }
     if (g.phase !== 'playing') {
@@ -263,6 +304,34 @@ export class Room extends DurableObject<Env> {
 
   private joinLink(): string {
     return appLink(this.env, roomPayload(this.meta.roomId!, this.meta.card?.inviter ?? this.meta.inviter));
+  }
+
+  private liveSummary(): string | null {
+    const g = this.game!;
+    const name = g.mode === 'duel' ? '⚔️ Duel' : g.mode === 'teams' ? '🤝 Teams' : '💥 Free-for-all';
+    const link = this.joinLink();
+    if (g.phase === 'finished' || !g.players.length) return null;
+    if (g.phase === 'lobby') {
+      const secs = g.deadline ? ` · ⏱ ${Math.max(0, Math.round((g.deadline - Date.now()) / 1000))}s` : '';
+      return `⏳ ${name} · ${g.players.length}/${g.cfg.maxPlayers} joined${secs} · <a href="${link}">join</a>\n    ${g.players.map((p) => esc(p.name)).join(', ')}`;
+    }
+    if (g.phase === 'placing') return `🛠 ${name} · placing ships\n    ${g.players.map((p) => esc(p.name)).join(', ')}`;
+    const ships = (id: string) => {
+      const p = g.players.find((q) => q.id === id)!;
+      return (p.ships ?? []).filter((s) => !shipCells(s).every(([x, y]) => p.marks[key(x, y)] === 'sunk')).length;
+    };
+    const roster = g.players
+      .map((p) => (p.alive ? `🚢${ships(p.id)} ${esc(p.name)}` : `☠️ <s>${esc(p.name)}</s>`))
+      .join(' · ');
+    const round = g.mode === 'duel' ? '' : ` · round ${g.round}`;
+    return `🔥 ${name}${round} · <a href="${link}">watch</a>\n    ${roster}`;
+  }
+
+  private async syncBoard(): Promise<void> {
+    const card = this.meta.card!;
+    await this.recording; // so the leaderboard includes the game that just ended
+    await setLive(this.env.DB, card.chatId, this.meta.roomId!, this.liveSummary());
+    await refreshBoard(this.env, card.chatId, card.title);
   }
 
   /** Battle called: ping players who have the game closed, so they come back to place their ships. */
@@ -316,6 +385,7 @@ export class Room extends DurableObject<Env> {
     if (g.phase === 'lobby') {
       const open = g.cfg.maxPlayers - g.players.length;
       status = `${g.players.length}/${g.cfg.maxPlayers} in · ${open} seat${open === 1 ? '' : 's'} left`;
+      if (hasJoinTimer(g) && g.deadline) status += `\n⏱ Starts in ~${Math.max(0, Math.round((g.deadline - Date.now()) / 1000))}s`;
       button = '⚓ Join battle';
     } else if (g.phase === 'placing') {
       status = 'Placing ships ⏱';
@@ -330,7 +400,14 @@ export class Room extends DurableObject<Env> {
     const body = {
       parse_mode: 'HTML',
       text: `<b>${modeName}</b> · ${status}\n\n${roster}`,
-      reply_markup: { inline_keyboard: [[{ text: button, url: this.joinLink() }]] },
+      reply_markup: {
+        inline_keyboard: [
+          [
+            { text: button, url: this.joinLink() },
+            ...(g.phase === 'lobby' && hasJoinTimer(g) && g.deadline ? [{ text: '⏱ +30s', callback_data: `ext:${this.meta.roomId}` }] : []),
+          ],
+        ],
+      },
     };
     await Promise.all([
       card && tg(this.env.BOT_TOKEN, 'editMessageText', { ...body, chat_id: card.chatId, message_id: card.messageId }),

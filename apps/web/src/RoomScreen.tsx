@@ -131,6 +131,18 @@ function Lobby({ game, me, room, send, quick }: { game: GameView; me?: PlayerVie
           ⏱ {ready ? 'Waiting for the others' : 'Place your ships'}: <b>{secs}s</b>
         </div>
       )}
+      {!placing && game.mode !== 'duel' && game.deadline > 0 && (
+        <div class={`banner row between ${secs <= 10 ? 'warn' : ''}`}>
+          <span>
+            ⏱ Battle starts in <b>{secs}s</b>
+          </span>
+          {me && (
+            <button class="btn small" onClick={() => (haptic.tap(), send({ t: 'extend' }))}>
+              +30s
+            </button>
+          )}
+        </div>
+      )}
       <section class="card">
         <div class="row between">
           <b>
@@ -210,10 +222,12 @@ function Lobby({ game, me, room, send, quick }: { game: GameView; me?: PlayerVie
 
       {!placing && game.mode !== 'duel' && isHost && (
         <button class="btn primary wide big" disabled={!!startErr} onClick={() => send({ t: 'start' })}>
-          {startErr ?? '🚀 Start battle'}
+          {startErr ?? '🚀 Start now'}
         </button>
       )}
-      {!placing && game.mode !== 'duel' && !isHost && <p class="muted center-text">The host starts the battle.</p>}
+      {!placing && game.mode !== 'duel' && (
+        <p class="muted center-text">When time runs out, empty seats are filled with bots.</p>
+      )}
       {!placing && game.mode === 'duel' && <p class="muted center-text">Waiting for your opponent to join.</p>}
     </div>
   );

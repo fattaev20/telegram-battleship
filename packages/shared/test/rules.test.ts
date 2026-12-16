@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   addPlayer,
+  armLobby,
+  EXTEND_MS,
+  extendLobby,
+  LOBBY_MS,
   advance,
   PLACE_MS,
   botTurn,
@@ -147,6 +151,40 @@ describe('placement timer', () => {
     for (const p of g.players) setFleet(g, p.id, randomFleet(g.cfg, seeded(p.id.charCodeAt(0))));
     advance(g, 5);
     expect(g.phase).toBe('playing');
+  });
+});
+
+describe('join timer', () => {
+  it('arms on first join, extends, and fills seats with bots when time is up', () => {
+    const g = createGame('teams');
+    addPlayer(g, 'a', 'A');
+    armLobby(g, 0);
+    expect(g.deadline).toBe(LOBBY_MS);
+    expect(extendLobby(g, 10)).toBeNull();
+    expect(g.deadline).toBe(LOBBY_MS + EXTEND_MS);
+    addPlayer(g, 'b', 'B');
+    addPlayer(g, 'c', 'C');
+    timeout(g, g.deadline, seeded(4));
+    expect(g.players).toHaveLength(4);
+    expect(g.players.filter((p) => p.bot)).toHaveLength(1);
+    expect(g.phase).toBe('placing');
+  });
+
+  it('caps extensions', () => {
+    const g = createGame('ffa');
+    addPlayer(g, 'a', 'A');
+    armLobby(g, 0);
+    let n = 0;
+    while (extendLobby(g, 0) === null) n++;
+    expect(g.deadline).toBeLessThanOrEqual(5 * 60_000);
+    expect(n).toBeGreaterThan(5);
+  });
+
+  it('duels have no join timer', () => {
+    const g = createGame('duel');
+    addPlayer(g, 'a', 'A');
+    armLobby(g, 0);
+    expect(g.deadline).toBe(0);
   });
 });
 

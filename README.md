@@ -15,7 +15,8 @@ Ships can't touch (not even diagonally). Bots fill empty seats; quick match fall
 - **Invite links open straight into the room**: `t.me/<bot>/<app>?startapp=<room>_<inviterId>`; the inviter gets referral credit for new players.
 - **In-app sharing** keeps the game open (`WebApp.shareMessage` with prepared inline messages; falls back to the share sheet).
 - **Inline mode**: type `@<bot>` in any chat to send a duel / free-for-all / team challenge.
-- **Group lobbies**: `/battle`, `/duel`, `/teams` post a live card ("3/6 joined") that turns into results + a Rematch button.
+- **Group lobbies**: `/battle`, `/duel`, `/teams` post a live card ("3/6 joined", countdown, ⏱ +30s button) that turns into results + a Rematch button. Group games wait 60 s for players (extendable), then fill empty seats with bots.
+- **Group scoreboard**: a pinned message per group (`/board`) with live battles and the group leaderboard, updated automatically.
 - **Result cards**: "Share result" posts your stats with a "Challenge me" button into a room you're waiting in.
 - **Retention**: daily streaks, global and per-group leaderboards (`/top`), group rankings.
 
@@ -38,6 +39,7 @@ apps/web          Preact + Vite Mini App (served by the same Worker)
    npx wrangler secret put BOT_TOKEN        # from BotFather
    npx wrangler secret put WEBHOOK_SECRET   # any random string, letters/digits only
    npm run db:init
+   # existing databases created before the scoreboard: npx wrangler d1 execute battleship --remote --file=migrations/0002_board.sql
    ```
 5. **Deploy** (from repo root): `VITE_BOT_USERNAME=<bot> VITE_APP_SHORT_NAME=play npm run deploy`. Note the `https://telegram-battleship.<you>.workers.dev` URL.
 6. **Wire up**: set that URL as the Mini App URL in BotFather (`/myapps` → Edit Web App URL), then open `https://<worker-url>/setup?key=<WEBHOOK_SECRET>` once to register the webhook and commands.
