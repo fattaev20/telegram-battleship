@@ -19,7 +19,7 @@
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room", "Matchmaker"] }],
   "d1_databases": [
     // Create with: npx wrangler d1 create battleship   (then paste the id here)
-    { "binding": "DB", "database_name": "battleship", "database_id": "REPLACE_WITH_D1_ID" }
+    { "binding": "DB", "database_name": "battleship", "database_id": "4723e905-982d-4856-8287-1a4b2b6e8f28" }
   ],
   "vars": {
     // Your bot's @username without the @. APP_SHORT_NAME: a /newapp short name, or "" to use the bot's main Mini App.
