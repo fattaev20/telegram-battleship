@@ -334,14 +334,7 @@ export class Room extends DurableObject<Env> {
     };
     await Promise.all([
       card && tg(this.env.BOT_TOKEN, 'editMessageText', { ...body, chat_id: card.chatId, message_id: card.messageId }),
-      ...inline.map((id) =>
-        tg(this.env.BOT_TOKEN, 'editMessageText', { ...body, inline_message_id: id }).then((r) =>
-          this.env.DB.prepare('INSERT INTO debug_log (kind, detail) VALUES (?1, ?2)')
-            .bind('edit', JSON.stringify({ room: this.meta.roomId, ok: !!r }))
-            .run()
-            .catch(() => {}),
-        ),
-      ),
+      ...inline.map((id) => tg(this.env.BOT_TOKEN, 'editMessageText', { ...body, inline_message_id: id })),
     ]);
   }
 

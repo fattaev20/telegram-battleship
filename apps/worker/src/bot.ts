@@ -96,10 +96,6 @@ export function makeBot(env: Env): Bot {
   // An invite card was posted somewhere: let its room keep it updated with who's in.
   bot.on('chosen_inline_result', async (ctx) => {
     const r = ctx.chosenInlineResult;
-    await env.DB.prepare('INSERT INTO debug_log (kind, detail) VALUES (?1, ?2)')
-      .bind('chosen', JSON.stringify({ id: r.result_id, inline: !!r.inline_message_id }))
-      .run()
-      .catch(() => {});
     const roomId = /^(?:brag-)?([dft][A-Za-z0-9]{8})$/.exec(r.result_id)?.[1];
     if (!roomId || !r.inline_message_id) return;
     await env.ROOM.get(env.ROOM.idFromName(roomId)).fetch('https://room/inline', {
