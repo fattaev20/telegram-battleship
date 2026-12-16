@@ -3,30 +3,30 @@ import {
   addBot,
   answerRematch,
   proposeRematch,
-  settleRematch,
   addPlayer,
   advance,
   armLobby,
   extendLobby,
   hasJoinTimer,
   LOBBY_MS,
-  botTurn,
+  MODE_NAME,
+  nextWake,
+  setReady,
+  shipsAfloat,
+  shuffleRoyale,
+  tick,
   type ClientMsg,
   createGame,
   fire,
   type Game,
   getPlayer,
-  key,
-  shipCells,
   modeFromRoomId,
   randomFleet,
   removePlayer,
   type ServerMsg,
   setFleet,
   shouldAutoStart,
-  simultaneous,
   start,
-  timeout,
   viewFor,
 } from '@battleship/shared';
 import { recordGame } from './db';
@@ -60,7 +60,6 @@ interface Attachment {
   name: string;
 }
 
-const BOT_DELAY_MS = 900;
 /** How often chat cards refresh their countdown (Telegram allows ~20 edits/min per group). */
 const CARD_TICK_MS = 10_000;
 
@@ -163,11 +162,17 @@ export class Room extends DurableObject<Env> {
         err = setFleet(g, me.id, msg.ships);
         cardChanged = true;
         break;
-      case 'unready': {
-        const p = getPlayer(g, me.id);
-        if (p && (g.phase === 'lobby' || g.phase === 'placing')) p.ready = false;
+      case 'unready':
+        err = setReady(g, me.id, false);
+        cardChanged = true;
         break;
-      }
+      case 'ready':
+        err = setReady(g, me.id, true);
+        cardChanged = true;
+        break;
+      case 'shuffle':
+        err = shuffleRoyale(g, me.id);
+        break;
       case 'start':
         err = isHost ? start(g, now) : 'Only the host can start';
         break;
@@ -195,16 +200,6 @@ export class Room extends DurableObject<Env> {
         if (isHost && msg.id !== me.id) removePlayer(g, msg.id);
         cardChanged = true;
         break;
-      case 'ping':
-        // Team mode: suggest a target to teammates.
-        if (g.mode === 'teams') {
-          const p = getPlayer(g, me.id);
-          for (const ws2 of this.ctx.getWebSockets()) {
-            const q = getPlayer(g, (ws2.deserializeAttachment() as Attachment).id);
-            if (p && q && q.team === p.team) this.send(ws2, { t: 'ping', from: me.id, shot: msg.shot });
-          }
-        }
-        return;
       case 'rematch': {
         const fresh = !g.rematch;
         err = proposeRematch(g, me.id, now);
@@ -239,28 +234,13 @@ export class Room extends DurableObject<Env> {
     const g = this.game;
     if (!g) return;
     const now = Date.now();
-    if (g.phase === 'finished') {
-      if (g.rematch && now >= g.rematch.deadline - 250) {
-        settleRematch(g, true);
-        await this.commit(true);
-      }
-      return;
+    const wasLobby = g.phase === 'lobby';
+    if (wasLobby && this.meta.expired) return;
+    tick(g, now);
+    if (wasLobby && g.phase === 'lobby' && g.deadline && now >= g.deadline - 250 && !g.players.some((p) => !p.bot)) {
+      this.meta.expired = true; // nobody joined the chat lobby in time
     }
-    const due = now >= g.deadline - 250;
-    let card = false;
-    if (g.phase === 'lobby') {
-      if (!g.deadline || this.meta.expired) return;
-      if (due) {
-        timeout(g, now);
-        if (g.phase === 'lobby' && !g.players.some((p) => !p.bot)) this.meta.expired = true;
-      }
-      card = true; // refresh the countdown on chat cards
-    } else if (g.phase === 'placing') {
-      if (due) timeout(g, now);
-    } else if (g.phase === 'playing') {
-      if (!botTurn(g, now) && due) timeout(g, now);
-    } else return;
-    await this.commit(card);
+    await this.commit(wasLobby); // lobby ticks refresh the countdown on chat cards
   }
 
   /** Auto-start, persist, notify, schedule timers, record results. */
@@ -272,8 +252,7 @@ export class Room extends DurableObject<Env> {
     advance(g, now);
     const prevPhase = this.meta.phase ?? 'lobby';
     if (prevPhase === 'finished' && g.phase === 'lobby') {
-      // Rematch settled: fresh bot fleets, results get recorded again next time.
-      for (const p of g.players) if (p.bot) setFleet(g, p.id, randomFleet(g.cfg));
+      // Rematch settled: results get recorded again next time.
       this.meta.recorded = false;
       armLobby(g, now);
     }
@@ -307,25 +286,13 @@ export class Room extends DurableObject<Env> {
 
   private async schedule(): Promise<void> {
     const g = this.game!;
-    if (g.phase === 'placing') {
-      await this.ctx.storage.setAlarm(g.deadline);
-      return;
-    }
-    if (g.phase === 'finished' && g.rematch) {
-      await this.ctx.storage.setAlarm(g.rematch.deadline);
-      return;
-    }
-    if (g.phase === 'lobby' && g.deadline && !this.meta.expired) {
-      const hasCards = !!this.meta.card || !!this.meta.inline?.length;
-      await this.ctx.storage.setAlarm(hasCards ? Math.min(g.deadline, Date.now() + CARD_TICK_MS) : g.deadline);
-      return;
-    }
-    if (g.phase !== 'playing') {
-      await this.ctx.storage.deleteAlarm();
-      return;
-    }
-    const botMoves = !simultaneous(g) && getPlayer(g, g.turn!)?.bot;
-    await this.ctx.storage.setAlarm(botMoves ? Date.now() + BOT_DELAY_MS : g.deadline);
+    const now = Date.now();
+    let at = this.meta.expired ? null : nextWake(g, now);
+    // Chat cards in a lobby refresh their countdown every CARD_TICK_MS.
+    const hasCards = !!this.meta.card || !!this.meta.inline?.length;
+    if (at && g.phase === 'lobby' && hasCards) at = Math.min(at, now + CARD_TICK_MS);
+    if (at) await this.ctx.storage.setAlarm(Math.max(at, now + 50));
+    else await this.ctx.storage.deleteAlarm();
   }
 
   private async save(): Promise<void> {
@@ -342,9 +309,10 @@ export class Room extends DurableObject<Env> {
 
   private broadcast(): void {
     const g = this.game!;
+    const now = Date.now();
     for (const ws of this.ctx.getWebSockets()) {
       const { id } = ws.deserializeAttachment() as Attachment;
-      this.send(ws, { t: 'state', you: id, game: viewFor(g, id) });
+      this.send(ws, { t: 'state', you: id, game: viewFor(g, id, now), now });
     }
   }
 
@@ -356,7 +324,7 @@ export class Room extends DurableObject<Env> {
 
   private liveSummary(): string | null {
     const g = this.game!;
-    const name = g.mode === 'duel' ? '⚔️ Duel' : g.mode === 'teams' ? '🤝 Teams' : '💥 Free-for-all';
+    const name = MODE_NAME[g.mode];
     const link = this.joinLink();
     if (g.phase === 'finished' || !g.players.length) return null;
     if (g.phase === 'lobby') {
@@ -364,15 +332,13 @@ export class Room extends DurableObject<Env> {
       return `⏳ ${name} · ${g.players.length}/${g.cfg.maxPlayers} joined${secs} · <a href="${link}">join</a>\n    ${g.players.map((p) => esc(p.name)).join(', ')}`;
     }
     if (g.phase === 'placing') return `🛠 ${name} · placing ships\n    ${g.players.map((p) => esc(p.name)).join(', ')}`;
-    const ships = (id: string) => {
-      const p = g.players.find((q) => q.id === id)!;
-      return (p.ships ?? []).filter((s) => !shipCells(s).every(([x, y]) => p.marks[key(x, y)] === 'sunk')).length;
-    };
+    const tag = (p: (typeof g.players)[number]) =>
+      g.mode === 'teams' ? (p.team === 0 ? '🔵 ' : '🔴 ') : '';
     const roster = g.players
-      .map((p) => (p.alive ? `🚢${ships(p.id)} ${esc(p.name)}` : `☠️ <s>${esc(p.name)}</s>`))
+      .map((p) => (p.alive ? `${tag(p)}🚢${shipsAfloat(g, p)} ${esc(p.name)}` : `☠️ <s>${esc(p.name)}</s>`))
       .join(' · ');
-    const round = g.mode === 'duel' ? '' : ` · round ${g.round}`;
-    return `🔥 ${name}${round} · <a href="${link}">watch</a>\n    ${roster}`;
+    const radar = g.ocean?.radar.length ? ' · 📡 sudden death' : '';
+    return `🔥 ${name}${radar} · <a href="${link}">watch</a>\n    ${roster}`;
   }
 
   private async syncBoard(): Promise<void> {
@@ -433,7 +399,7 @@ export class Room extends DurableObject<Env> {
     const inline = this.meta.inline ?? [];
     const g = this.game!;
     if ((!card && !inline.length) || !this.env.BOT_TOKEN) return;
-    const modeName = g.mode === 'duel' ? '⚔️ Duel' : g.mode === 'teams' ? '🤝 Team battle' : '💥 Free-for-all';
+    const modeName = MODE_NAME[g.mode];
     const medals = ['🥇', '🥈', '🥉'];
     const roster =
       [...g.players]

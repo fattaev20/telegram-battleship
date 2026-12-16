@@ -8,8 +8,8 @@ import { esc } from './tg';
 
 const MODES: Record<Mode, { title: string; blurb: string }> = {
   duel: { title: '⚔️ Duel', blurb: 'Classic 1v1 on a 10×10 board' },
-  ffa: { title: '💥 Free-for-all', blurb: '3 to 6 players, last fleet afloat wins' },
-  teams: { title: '🤝 Team battle', blurb: '2v2 or 3v3, sink the other side' },
+  ffa: { title: '💥 Battle Royale', blurb: '3 to 6 players on one ocean, no turns, fastest wins' },
+  teams: { title: '🤝 Team duel', blurb: '2v2 or 3v3, one fleet per team, take turns' },
 };
 
 export function makeBot(env: Env): Bot {
@@ -32,7 +32,7 @@ export function makeBot(env: Env): Bot {
         : '';
     const world = `🌍 ${p.community.players} captains · ${p.community.battlesToday} battles today\n\n`;
     await ctx.reply(
-      '⚓ <b>Battleship</b>\n\nSink your friends’ fleets in 1v1 duels, free-for-alls of up to 6, or team battles.\n\n' +
+      '⚓ <b>Battleship</b>\n\nSink your friends’ fleets in 1v1 duels, Battle Royale for up to 6, or team duels.\n\n' +
         mine +
         world +
         '• Tap <b>Play</b> to open the game\n• Add me to a group and send /battle\n• Type @' +
@@ -115,7 +115,7 @@ export function makeBot(env: Env): Bot {
 
   bot.command('help', (ctx) =>
     ctx.reply(
-      '/battle — free-for-all lobby (3–6)\n/duel — 1v1 lobby\n/teams — 2v2 / 3v3 lobby\n/top — leaderboard\n/board — live group scoreboard\n\nOr type @' +
+      '/battle — Battle Royale lobby (3–6)\n/duel — 1v1 lobby\n/teams — team duel lobby (2v2 / 3v3)\n/top — leaderboard\n/board — live group scoreboard\n\nOr type @' +
         env.BOT_USERNAME +
         ' in any chat to send a challenge.',
     ),
@@ -155,9 +155,9 @@ export async function setupBot(env: Env, origin: string): Promise<unknown> {
     allowed_updates: ['message', 'inline_query', 'chosen_inline_result', 'callback_query'],
   });
   await bot.api.setMyCommands([
-    { command: 'battle', description: 'Free-for-all lobby (3–6 players)' },
+    { command: 'battle', description: 'Battle Royale lobby (3–6 players)' },
     { command: 'duel', description: '1v1 lobby' },
-    { command: 'teams', description: 'Team battle lobby (2v2 / 3v3)' },
+    { command: 'teams', description: 'Team duel lobby (2v2 / 3v3)' },
     { command: 'top', description: 'Leaderboard' },
     { command: 'board', description: 'Post the live group scoreboard' },
     { command: 'help', description: 'How to play' },

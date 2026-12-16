@@ -1,12 +1,10 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import type { ClientMsg, GameView, ServerMsg, Shot } from '@battleship/shared';
+import type { ClientMsg, GameView, ServerMsg } from '@battleship/shared';
 import { api } from './tg';
 
-export interface Ping {
-  from: string;
-  shot: Shot;
-  at: number;
-}
+/** Server clock minus local clock, so countdowns and reload bars match the server. */
+let clockOffset = 0;
+export const serverNow = () => Date.now() + clockOffset;
 
 /** Live connection to a room's Durable Object, with automatic reconnect. */
 export function useRoom(room: string, ref?: string) {
@@ -15,7 +13,6 @@ export function useRoom(room: string, ref?: string) {
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [online, setOnline] = useState(false);
-  const [pings, setPings] = useState<Ping[]>([]);
   const ws = useRef<WebSocket | null>(null);
 
   useEffect(() => {
@@ -35,16 +32,15 @@ export function useRoom(room: string, ref?: string) {
       sock.onmessage = (e) => {
         const msg = JSON.parse(e.data) as ServerMsg;
         if (msg.t === 'state') {
+          clockOffset = msg.now - Date.now();
           setGame(msg.game);
           setYou(msg.you);
         } else if (msg.t === 'error') {
           setError(msg.msg);
-          setTimeout(() => setError(null), 3000);
+          setTimeout(() => setError(null), 2500);
         } else if (msg.t === 'info') {
           setInfo(msg.msg);
           setTimeout(() => setInfo(null), 3000);
-        } else if (msg.t === 'ping') {
-          setPings((p) => [...p.filter((x) => Date.now() - x.at < 4000), { ...msg, at: Date.now() }]);
         }
       };
       sock.onclose = () => {
@@ -67,13 +63,13 @@ export function useRoom(room: string, ref?: string) {
   }, [room, ref]);
 
   const send = (m: ClientMsg) => ws.current?.readyState === WebSocket.OPEN && ws.current.send(JSON.stringify(m));
-  return { game, you, error, info, online, pings, send };
+  return { game, you, error, info, online, send };
 }
 
 export function useNow(ms = 250): number {
-  const [now, setNow] = useState(Date.now());
+  const [now, setNow] = useState(serverNow());
   useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), ms);
+    const t = setInterval(() => setNow(serverNow()), ms);
     return () => clearInterval(t);
   }, [ms]);
   return now;

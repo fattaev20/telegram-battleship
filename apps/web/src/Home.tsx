@@ -103,12 +103,12 @@ export function Home({ open, onTop }: Props) {
           <small>1v1 · 10×10</small>
         </button>
         <button class="btn big wide" onClick={() => create('ffa')}>
-          💥 Free-for-all
-          <small>3–6 players · last fleet wins</small>
+          💥 Battle Royale
+          <small>3–6 players · one ocean · no turns</small>
         </button>
         <button class="btn big wide" onClick={() => create('teams')}>
-          🤝 Team battle
-          <small>2v2 or 3v3</small>
+          🤝 Team duel
+          <small>2v2 or 3v3 · one fleet per team</small>
         </button>
         <div class="row">
           <button class="btn wide" onClick={() => open(newRoomId('duel'), { practice: true })}>

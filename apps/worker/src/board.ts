@@ -38,7 +38,7 @@ async function boardText(db: D1Database, chatId: number, title?: string): Promis
 const boardButtons = {
   inline_keyboard: [
     [
-      { text: '💥 Free-for-all', callback_data: 'new:ffa' },
+      { text: '💥 Battle Royale', callback_data: 'new:ffa' },
       { text: '⚔️ Duel', callback_data: 'new:duel' },
       { text: '🤝 Teams', callback_data: 'new:teams' },
     ],
