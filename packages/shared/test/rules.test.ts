@@ -6,13 +6,13 @@ import {
   answerRematch,
   armLobby,
   captainOf,
-  cellsAfloat,
   configFor,
   createGame,
   EXTEND_MS,
   extendLobby,
   fire,
   type Game,
+  type Ship,
   key,
   LOBBY_MS,
   modeFromRoomId,
@@ -20,17 +20,13 @@ import {
   nextWake,
   PLACE_MS,
   proposeRematch,
-  RELOAD_MS,
   randomFleet,
-  ROYALE_MS,
   resetForRematch,
   setFleet,
   setReady,
   shipCells,
   shouldAutoStart,
-  shuffleRoyale,
   start,
-  SUDDEN_DEATH_MS,
   tick,
   validateFleet,
   viewFor,
@@ -48,7 +44,7 @@ function seeded(seed: number): Rng {
 function ready(g: Game, ids: string[], rng = seeded(1)) {
   for (const id of ids) {
     addPlayer(g, id, id);
-    if (g.mode !== 'ffa') expect(setFleet(g, id, randomFleet(g.cfg, rng))).toBeNull();
+    expect(setFleet(g, id, randomFleet(g.cfg, rng))).toBeNull();
   }
 }
 
@@ -198,85 +194,77 @@ describe('join timer', () => {
 });
 
 describe('battle royale', () => {
-  function royale(n: number, rng = seeded(11)) {
+  /** p0 shoots first. Fleets are set by hand so tests can pick overlapping cells. */
+  function royale(fleets: Ship[][]) {
     const g = createGame('ffa');
-    for (let i = 0; i < n; i++) addPlayer(g, `p${i}`, `P${i}`);
-    expect(start(g, 0, rng)).toBeNull();
+    fleets.forEach((f, i) => {
+      addPlayer(g, `p${i}`, `P${i}`);
+      expect(setFleet(g, `p${i}`, f)).toBeNull();
+    });
+    expect(start(g, 0, () => 0)).toBeNull();
+    expect(g.phase).toBe('playing');
+    expect(g.turn).toBe('p0');
     return g;
   }
-  function go(g: Game) {
-    for (const p of g.players) setReady(g, p.id, true);
-    advance(g, 0);
-    expect(g.phase).toBe('playing');
-  }
+  const A: Ship[] = [
+    { x: 0, y: 0, len: 3, vertical: false },
+    { x: 0, y: 2, len: 2, vertical: false },
+    { x: 0, y: 4, len: 2, vertical: false },
+  ];
+  const B: Ship[] = [
+    { x: 0, y: 0, len: 3, vertical: false },
+    { x: 5, y: 5, len: 2, vertical: false },
+    { x: 5, y: 7, len: 2, vertical: false },
+  ];
+  const C: Ship[] = [
+    { x: 9, y: 0, len: 3, vertical: true },
+    { x: 5, y: 5, len: 2, vertical: false },
+    { x: 0, y: 9, len: 2, vertical: false },
+  ];
 
-  it('places every fleet on one ocean without overlaps', () => {
-    for (const n of [3, 4, 5, 6]) {
-      const g = royale(n, seeded(n));
-      const seen = new Set<string>();
-      for (const p of g.players) {
-        expect(validateFleet(g.cfg, p.ships)).toBeNull();
-        for (const [x, y] of p.ships!.flatMap(shipCells)) {
-          expect(seen.has(key(x, y))).toBe(false);
-          seen.add(key(x, y));
-        }
-      }
-      expect(g.cfg.size).toBe(n <= 3 ? 10 : n === 4 ? 11 : 12);
-    }
+  it('everyone places their own fleet; ships may share cells across boards', () => {
+    const g = royale([A, B, C]);
+    expect(g.players.every((p) => p.ships!.length === 3)).toBe(true);
   });
 
-  it('shuffle moves only my fleet, and only before the battle', () => {
-    const g = royale(3);
-    const others = JSON.stringify(g.players.slice(1).map((p) => p.ships));
-    expect(shuffleRoyale(g, 'p0', seeded(99))).toBeNull();
-    expect(JSON.stringify(g.players.slice(1).map((p) => p.ships))).toBe(others);
-    go(g);
-    expect(shuffleRoyale(g, 'p0')).toMatch(/before/);
+  it('one shot hits every opponent at that cell; a hit shoots again, a miss passes the turn', () => {
+    const g = royale([A, B, C]);
+    expect(fire(g, 'p1', { target: '', x: 9, y: 9 }, 1)).toMatch(/turn/);
+    expect(fire(g, 'p0', { target: '', x: 5, y: 5 }, 1)).toBeNull(); // B and C both have a ship here
+    expect(g.events.map((e) => e.target).sort()).toEqual(['p1', 'p2']);
+    expect(g.ocean!.owners[key(5, 5)].sort()).toEqual(['p1', 'p2']);
+    expect(g.turn).toBe('p0');
+    expect(fire(g, 'p0', { target: '', x: 5, y: 5 }, 2)).toMatch(/Already/);
+    expect(fire(g, 'p0', { target: '', x: 6, y: 5 }, 2)).toBeNull();
+    expect(g.events.every((e) => e.result === 'sunk')).toBe(true);
+    expect(fire(g, 'p0', { target: '', x: 3, y: 3 }, 3)).toBeNull(); // miss
+    expect(g.turn).toBe('p1');
   });
 
-  it('reload after a miss, instant reload after a hit, no shooting own ships', () => {
-    const g = royale(3);
-    go(g);
-    const [me, foe] = g.players;
-    const own = me.ships![0];
-    expect(fire(g, me.id, { target: '', x: own.x, y: own.y }, 0)).toMatch(/own ship/);
-    const taken = new Set(g.players.flatMap((p) => p.ships!.flatMap(shipCells)).map(([x, y]) => key(x, y)));
-    let water: [number, number] | null = null;
-    for (let x = 0; x < g.cfg.size && !water; x++) for (let y = 0; y < g.cfg.size && !water; y++) if (!taken.has(key(x, y))) water = [x, y];
-    expect(fire(g, me.id, { target: '', x: water![0], y: water![1] }, 100)).toBeNull();
-    const [fx, fy] = shipCells(foe.ships![0])[0];
-    expect(fire(g, me.id, { target: '', x: fx, y: fy }, 200)).toMatch(/Reloading/);
-    expect(fire(g, me.id, { target: '', x: fx, y: fy }, 100 + RELOAD_MS)).toBeNull();
-    expect(g.ocean!.owners[key(fx, fy)]).toBe(foe.id);
-    const [gx, gy] = shipCells(foe.ships![0])[1];
-    expect(fire(g, me.id, { target: '', x: gx, y: gy }, 101 + RELOAD_MS)).toBeNull(); // hit = no reload
+  it('my own ships are safe from my shots', () => {
+    const g = royale([A, B, C]);
+    fire(g, 'p0', { target: '', x: 9, y: 9 }, 1); // miss, p1's turn
+    expect(fire(g, 'p1', { target: '', x: 0, y: 0 }, 2)).toBeNull(); // hits A, not B's own ship
+    expect(g.events.map((e) => e.target)).toEqual(['p0']);
+    expect(g.players[1].marks[key(0, 0)]).toBeUndefined();
+    fire(g, 'p1', { target: '', x: 9, y: 9 }, 3); // miss, p2's turn
+    expect(fire(g, 'p2', { target: '', x: 0, y: 0 }, 4)).toBeNull(); // still open on B's board
+    expect(g.events.map((e) => e.target)).toEqual(['p1']);
+    expect(g.ocean!.owners[key(0, 0)]).toEqual(['p0', 'p1']);
   });
 
-  it('sinking a whole fleet knocks the player out; last one standing wins', () => {
-    const g = royale(3);
-    go(g);
-    const [me, b, c] = g.players;
+  it('sinking a whole fleet knocks the player out; the turn skips them; last one standing wins', () => {
+    const g = royale([A, B, C]);
     let now = 1;
-    for (const victim of [b, c])
-      for (const [x, y] of victim.ships!.flatMap(shipCells)) expect(fire(g, me.id, { target: '', x, y }, now++)).toBeNull();
-    expect(b.alive || c.alive).toBe(false);
+    for (const [x, y] of B.flatMap(shipCells)) expect(fire(g, 'p0', { target: '', x, y }, now++)).toBeNull();
+    expect(g.players[1].alive).toBe(false);
+    fire(g, 'p0', { target: '', x: 3, y: 3 }, now++); // miss
+    expect(g.turn).toBe('p2');
+    expect(fire(g, 'p2', { target: '', x: 9, y: 9 }, now++)).toBeNull(); // miss
+    expect(g.turn).toBe('p0');
+    for (const [x, y] of C.flatMap(shipCells)) fire(g, 'p0', { target: '', x, y }, now++);
     expect(g.phase).toBe('finished');
-    expect(me.place).toBe(1);
-    expect(me.kills).toBe(2);
-  });
-
-  it('radar reveals one cell per fleet after 2 minutes; time limit picks the biggest fleet', () => {
-    const g = royale(3);
-    go(g);
-    const [me, b] = g.players;
-    const [bx, by] = shipCells(b.ships![0])[0];
-    fire(g, me.id, { target: '', x: bx, y: by }, 1);
-    tick(g, SUDDEN_DEATH_MS, seeded(5));
-    expect(g.ocean!.radar).toHaveLength(3);
-    tick(g, ROYALE_MS, seeded(5));
-    expect(g.phase).toBe('finished');
-    expect(g.players.find((p) => p.place === 1)!.id).not.toBe(b.id);
-    expect(cellsAfloat(g, b).length).toBe(6);
+    expect(g.players[0].place).toBe(1);
   });
 
   it('bots finish a game by themselves', () => {
@@ -285,13 +273,12 @@ describe('battle royale', () => {
     addPlayer(g, 'h', 'Human');
     for (let i = 0; i < 4; i++) addBot(g, rng);
     start(g, 0, rng);
-    const end = runToEnd(g, rng);
+    runToEnd(g, rng);
     expect(g.phase).toBe('finished');
-    expect(end).toBeLessThanOrEqual(ROYALE_MS + 15_000);
   });
 
   it('views hide other fleets until sunk', () => {
-    const g = royale(3);
+    const g = royale([A, B, C]);
     const v = viewFor(g, 'p0');
     expect(v.players[0].ships).toHaveLength(3);
     expect(v.players[1].ships).toHaveLength(0);

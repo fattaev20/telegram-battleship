@@ -13,7 +13,6 @@ import {
   nextWake,
   setReady,
   shipsAfloat,
-  shuffleRoyale,
   tick,
   type ClientMsg,
   createGame,
@@ -169,9 +168,6 @@ export class Room extends DurableObject<Env> {
       case 'ready':
         err = setReady(g, me.id, true);
         cardChanged = true;
-        break;
-      case 'shuffle':
-        err = shuffleRoyale(g, me.id);
         break;
       case 'start':
         err = isHost ? start(g, now) : 'Only the host can start';
@@ -337,8 +333,7 @@ export class Room extends DurableObject<Env> {
     const roster = g.players
       .map((p) => (p.alive ? `${tag(p)}🚢${shipsAfloat(g, p)} ${esc(p.name)}` : `☠️ <s>${esc(p.name)}</s>`))
       .join(' · ');
-    const radar = g.ocean?.radar.length ? ' · 📡 sudden death' : '';
-    return `🔥 ${name}${radar} · <a href="${link}">watch</a>\n    ${roster}`;
+    return `🔥 ${name} · <a href="${link}">watch</a>\n    ${roster}`;
   }
 
   private async syncBoard(): Promise<void> {

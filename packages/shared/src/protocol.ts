@@ -5,7 +5,6 @@ export type ClientMsg =
   | { t: 'fleet'; ships: Ship[] }
   | { t: 'unready' }
   | { t: 'ready' }
-  | { t: 'shuffle' }
   | { t: 'start' }
   | { t: 'fire'; shot: Shot }
   | { t: 'addBot' }

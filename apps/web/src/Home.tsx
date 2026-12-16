@@ -104,7 +104,7 @@ export function Home({ open, onTop }: Props) {
         </button>
         <button class="btn big wide" onClick={() => create('ffa')}>
           💥 Battle Royale
-          <small>3–6 players · one ocean · no turns</small>
+          <small>3–6 players · one shot hits everyone</small>
         </button>
         <button class="btn big wide" onClick={() => create('teams')}>
           🤝 Team duel

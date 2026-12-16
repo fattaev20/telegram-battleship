@@ -3,7 +3,6 @@ import {
   type GameView,
   MODE_NAME,
   type PlayerView,
-  RELOAD_MS,
   type Ship,
   canStartView,
   key,
@@ -77,7 +76,7 @@ export function RoomScreen({ room, refId, quick, practice, onHome, onNewRoom }: 
       {info && !error && <div class="toast info">{info}</div>}
       {game.phase === 'lobby' && <Lobby game={game} me={me} room={room} send={send} quick={quick} onLeave={onHome} />}
       {game.phase === 'placing' &&
-        (royale ? <RoyalePlacing game={game} me={me} send={send} /> : <Placing game={game} me={me} send={send} />)}
+        <Placing game={game} me={me} send={send} />}
       {game.phase === 'playing' &&
         (royale ? <RoyaleBattle game={game} me={me} send={send} /> : <TurnBattle game={game} me={me} send={send} />)}
       {game.phase === 'finished' && (
@@ -110,7 +109,7 @@ function Roster({ game, me, send }: { game: GameView; me?: PlayerView; send: Sen
   const show = (p: PlayerView) => (
     <li key={p.id}>
       <span>
-        {game.mode !== 'ffa' && (p.ready ? '✅ ' : '⏳ ')}
+        {(p.ready ? '✅ ' : '⏳ ')}
         {p.name}
         {p.id === game.host && <span class="tag">host</span>}
       </span>
@@ -202,11 +201,11 @@ function Lobby({
           {game.mode === 'teams' &&
             'Each team shares one fleet. Teammates take turns firing at the enemy fleet. A hit lets you shoot again.'}
           {game.mode === 'ffa' &&
-            "Everyone's ships hide on one ocean. No turns: tap any cell to fire, 2 s reload after a miss, none after a hit. Last fleet afloat wins."}
+            'Everyone hides their ships on their own map. Take turns firing at one shared grid: your shot hits that cell on every opponent’s map, so one shot can hit several players. A hit lets you shoot again. Last fleet afloat wins.'}
         </p>
       </section>
 
-      {me && game.mode !== 'ffa' && <FleetEditor game={game} me={me} send={send} />}
+      {me && <FleetEditor game={game} me={me} send={send} />}
 
       {game.mode !== 'duel' && isHost && (
         <button class="btn primary wide big" disabled={!!startErr} onClick={() => send({ t: 'start' })}>
@@ -355,30 +354,6 @@ function FleetEditor({ game, me, send }: { game: GameView; me: PlayerView; send:
   );
 }
 
-function RoyalePlacing({ game, me, send }: { game: GameView; me?: PlayerView; send: Send }) {
-  return (
-    <div class="stack">
-      <Countdown deadline={game.deadline} label="Battle starts" />
-      <section class="card">
-        <b>Your 3 ships are on the shared ocean</b>
-        <p class="muted">Everyone else's ships are hidden here too. Shuffle to move yours to a new spot.</p>
-        <Board size={game.cfg.size} ships={me?.ships ?? []} />
-        {me && !me.ready && (
-          <div class="row">
-            <button class="btn wide" onClick={() => (haptic.tap(), send({ t: 'shuffle' }))}>
-              🔀 Shuffle
-            </button>
-            <button class="btn primary wide" onClick={() => (haptic.tap(), send({ t: 'ready' }))}>
-              ✅ Ready
-            </button>
-          </div>
-        )}
-        {me?.ready && <p class="muted center-text">Ready! Waiting for the others…</p>}
-      </section>
-    </div>
-  );
-}
-
 // ---------- battles ----------
 
 function useHitFeedback(game: GameView, boardId?: string) {
@@ -477,88 +452,90 @@ function TeamOrder({ game }: { game: GameView }) {
 }
 
 function RoyaleBattle({ game, me, send }: { game: GameView; me?: PlayerView; send: Send }) {
-  const now = useNow(100);
+  const now = useNow();
   useHitFeedback(game, me?.id);
   const o = game.ocean!;
+  const seat = (id: string) => Math.max(0, game.players.findIndex((p) => p.id === id));
   const colors = useMemo(() => {
     const c: Record<string, string> = {};
-    for (const [k, owner] of Object.entries(o.owners)) {
-      const seat = game.players.findIndex((p) => p.id === owner);
-      c[k] = COLORS[Math.max(0, seat) % COLORS.length];
-    }
+    for (const [k, ids] of Object.entries(o.owners)) if (ids.length) c[k] = COLORS[seat(ids[ids.length - 1]) % COLORS.length];
     return c;
   }, [o.owners]);
-  const radar = useMemo(() => new Set(o.radar), [o.radar]);
-  const tick = Math.floor(now / 500);
-  const recent = useMemo(
-    () => new Set(game.events.filter((e) => now - (e.at ?? 0) < 1500).map((e) => key(e.x, e.y))),
-    [game.events, tick],
-  );
-  const reloadLeft = Math.max(0, (me?.reloadAt ?? 0) - now);
-  const canFire = !!me?.alive && reloadLeft === 0;
-  const sudden = o.radar.length > 0;
-  const clock = Math.max(0, Math.ceil(((sudden ? o.endAt : o.nextRadar) - now) / 1000));
-  const fmt = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  const myTurn = !!me && me.alive && game.turn === me.id;
+  // A cell is open while some living opponent hasn't been shot there yet.
+  const open = useMemo(() => {
+    const s = new Set<string>();
+    if (!myTurn) return s;
+    const foes = game.players.filter((p) => p.alive && p.id !== me!.id);
+    for (let x = 0; x < game.cfg.size; x++)
+      for (let y = 0; y < game.cfg.size; y++) if (foes.some((p) => !p.marks[key(x, y)])) s.add(key(x, y));
+    return s;
+  }, [game, myTurn]);
+  const last = useMemo(() => new Set(game.events.map((e) => key(e.x, e.y))), [game.events]);
+  const secs = Math.max(0, Math.ceil((game.deadline - now) / 1000));
+  const shooter = game.players.find((p) => p.id === game.turn);
 
-  const onCell = (x: number, y: number) => {
-    if (!canFire) {
-      haptic.lose();
-      return;
-    }
-    haptic.tap();
-    send({ t: 'fire', shot: { target: '', x, y } });
-  };
+  const ev = game.events;
+  const hits = ev.filter((e) => e.target);
+  let line = '';
+  if (ev.length) {
+    const by = nameOf(game, ev[0].by);
+    if (!hits.length) line = `${by}: 🌊 miss`;
+    else
+      line =
+        `${by}: ` +
+        hits
+          .map((e) => `${e.eliminated ? '💀' : e.result === 'sunk' ? '🔥' : '💥'} ${nameOf(game, e.target)}`)
+          .join(', ') +
+        (hits.length > 1 ? ' · double hit!' : '');
+  }
 
-  const feed = game.events.filter((e) => e.result !== 'miss').slice(-3).reverse();
   return (
     <div class="stack">
       <div class="row between">
-        <b>{!me ? '👀 Watching' : !me.alive ? '☠️ You are out. Watching…' : canFire ? '🎯 Fire!' : '🔄 Reloading…'}</b>
-        <span class={`timer ${sudden ? 'warn' : ''}`}>{sudden ? `⏱ ${fmt(clock)}` : `📡 ${fmt(clock)}`}</span>
+        <b>
+          {!me
+            ? '👀 Watching'
+            : !me.alive
+              ? '☠️ You are out. Watching…'
+              : myTurn
+                ? '🎯 Your turn: pick a cell'
+                : `⏳ ${shooter?.name ?? '…'} is aiming…`}
+        </b>
+        <span class={`timer ${secs <= 3 ? 'warn' : ''}`}>{secs}s</span>
       </div>
-      {me?.alive && (
-        <div class={`reload ${canFire ? 'ready' : ''}`}>
-          <div style={{ width: `${100 - (100 * Math.min(reloadLeft, RELOAD_MS)) / RELOAD_MS}%` }} />
-        </div>
-      )}
-      <p class="muted">
-        {sudden
-          ? '📡 Sudden death: radar reveals one cell of every fleet every 10 s. Most ships afloat at 0:00 wins.'
-          : '📡 = time until sudden death. Your ships are grey; hits show the owner’s colour.'}
-      </p>
-      <Board
-        size={game.cfg.size}
-        ships={me?.ships ?? []}
-        marks={o.marks}
-        colors={colors}
-        radar={radar}
-        focus={recent}
-        onCell={me?.alive ? onCell : undefined}
-      />
       <div class="chips">
         {game.players.map((p, i) => (
           <span
             key={p.id}
-            class={`chip ${p.alive ? '' : 'out'} ${p.id === me?.id ? 'me' : ''}`}
+            class={`chip ${p.alive ? '' : 'out'} ${p.id === game.turn ? 'me' : ''}`}
             style={{ '--c': COLORS[i % COLORS.length] }}
           >
             <span class="swatch" />
+            {p.id === game.turn ? '🎯 ' : ''}
             {p.name} · 🚢{p.afloat}
           </span>
         ))}
       </div>
-      {feed.length > 0 && (
-        <ul class="log">
-          {feed.map((e, i) => (
-            <li key={i}>
-              {e.eliminated
-                ? `💀 ${nameOf(game, e.by)} knocked out ${nameOf(game, e.target)}!`
-                : e.result === 'sunk'
-                  ? `🔥 ${nameOf(game, e.by)} sank a ship of ${nameOf(game, e.target)}`
-                  : `💥 ${nameOf(game, e.by)} hit ${nameOf(game, e.target)}`}
-            </li>
-          ))}
-        </ul>
+      <section class="card">
+        <b>🎯 Shared grid · hits every opponent</b>
+        <Board
+          size={game.cfg.size}
+          ships={game.players.filter((p) => p.id !== me?.id).flatMap((p) => p.ships)}
+          marks={o.marks}
+          colors={colors}
+          focus={last}
+          open={open}
+          onCell={myTurn ? (x, y) => (haptic.tap(), send({ t: 'fire', shot: { target: '', x, y } })) : undefined}
+          dim={!myTurn}
+        />
+      </section>
+      {line && <p class="muted center-text">{line}</p>}
+      {me && (
+        <section class="card">
+          <b>Your fleet · 🚢 {me.afloat} left</b>
+          <Board size={game.cfg.size} ships={me.ships} marks={me.marks} small />
+        </section>
       )}
     </div>
   );

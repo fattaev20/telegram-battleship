@@ -8,7 +8,7 @@ import { esc } from './tg';
 
 const MODES: Record<Mode, { title: string; blurb: string }> = {
   duel: { title: '⚔️ Duel', blurb: 'Classic 1v1 on a 10×10 board' },
-  ffa: { title: '💥 Battle Royale', blurb: '3 to 6 players on one ocean, no turns, fastest wins' },
+  ffa: { title: '💥 Battle Royale', blurb: '3 to 6 players, one shot hits everyone, last fleet wins' },
   teams: { title: '🤝 Team duel', blurb: '2v2 or 3v3, one fleet per team, take turns' },
 };
 

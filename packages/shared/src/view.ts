@@ -30,17 +30,12 @@ export interface PlayerView {
   ships: Ship[];
   /** Shots received (duel/teams board holder only). */
   marks: Record<string, Mark>;
-  /** Royale: ms until this player can fire again (only for the viewer). */
-  reloadAt?: number;
 }
 
 export interface OceanView {
   marks: Record<string, Mark>;
-  owners: Record<string, string>;
-  radar: string[];
-  nextRadar: number;
-  endAt: number;
-  suddenDeath: boolean;
+  /** Players hit at each fired cell. */
+  owners: Record<string, string[]>;
 }
 
 export interface GameView {
@@ -59,7 +54,6 @@ export interface GameView {
 
 export function viewFor(g: Game, viewerId: string, now = Date.now()): GameView {
   const me = g.players.find((p) => p.id === viewerId);
-  const oceanMarks = g.ocean?.marks ?? {};
   return {
     mode: g.mode,
     cfg: g.cfg,
@@ -71,18 +65,11 @@ export function viewFor(g: Game, viewerId: string, now = Date.now()): GameView {
     events: g.events,
     rematch: g.rematch ?? null,
     ocean: g.ocean
-      ? {
-          marks: g.ocean.marks,
-          owners: g.ocean.owners,
-          radar: g.ocean.radar,
-          nextRadar: g.ocean.nextRadar,
-          endAt: g.ocean.endAt,
-          suddenDeath: g.ocean.radar.length > 0,
-        }
+      ? { marks: g.ocean.marks, owners: g.ocean.owners }
       : null,
     players: g.players.map((p) => {
       const friendly = !!me && (p.id === me.id || (g.mode === 'teams' && p.team === me.team));
-      const marks = g.mode === 'ffa' ? oceanMarks : p.marks;
+      const marks = p.marks;
       const ships = (p.ships ?? []).filter(
         (s) => friendly || g.phase === 'finished' || shipCells(s).every(([x, y]) => marks[key(x, y)] === 'sunk'),
       );
@@ -100,7 +87,6 @@ export function viewFor(g: Game, viewerId: string, now = Date.now()): GameView {
         afloat: fleetHolder(g, p).ships ? shipsAfloat(g, p) : 0,
         ships,
         marks: p.marks,
-        reloadAt: p.id === viewerId ? p.readyAt : undefined,
       };
     }),
   };
