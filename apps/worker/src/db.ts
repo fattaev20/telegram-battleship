@@ -64,7 +64,17 @@ export async function recordGame(db: D1Database, g: Game, chat?: { chatId: numbe
         .bind(chat.chatId, chat.title ?? null),
     );
   }
-  if (stmts.length) await db.batch(stmts);
+  if (stmts.length) {
+    stmts.push(
+      db
+        .prepare(
+          `INSERT INTO daily_stats (day, battles) VALUES (?1, 1)
+           ON CONFLICT(day) DO UPDATE SET battles = battles + 1`,
+        )
+        .bind(today),
+    );
+    await db.batch(stmts);
+  }
 }
 
 export interface Stats {
@@ -105,4 +115,41 @@ export async function topInGroup(db: D1Database, chatId: number, limit = 10) {
 export async function topGroups(db: D1Database, limit = 20) {
   const r = await db.prepare('SELECT chat_id, title, games FROM groups ORDER BY games DESC LIMIT ?1').bind(limit).all();
   return r.results;
+}
+
+export interface Profile {
+  me: Stats | null;
+  rank: number | null;
+  community: { players: number; activeToday: number; battlesToday: number; battlesTotal: number };
+}
+
+/** Everything the home screen shows: own stats, global rank and community numbers. */
+export async function getProfile(db: D1Database, id: number): Promise<Profile> {
+  const today = day(Date.now());
+  const [me, players, active, daily] = await db.batch([
+    db.prepare('SELECT * FROM users WHERE id = ?1').bind(id),
+    db.prepare('SELECT COUNT(*) AS n FROM users WHERE games > 0'),
+    db.prepare('SELECT COUNT(*) AS n FROM users WHERE last_day = ?1').bind(today),
+    db.prepare('SELECT COALESCE(SUM(CASE WHEN day = ?1 THEN battles END), 0) AS today, COALESCE(SUM(battles), 0) AS total FROM daily_stats').bind(today),
+  ]);
+  const stats = (me.results[0] as Stats | undefined) ?? null;
+  let rank: number | null = null;
+  if (stats && stats.games > 0) {
+    const r = await db
+      .prepare('SELECT COUNT(*) + 1 AS r FROM users WHERE wins > ?1 OR (wins = ?1 AND games < ?2)')
+      .bind(stats.wins, stats.games)
+      .first<{ r: number }>();
+    rank = r?.r ?? null;
+  }
+  const d = daily.results[0] as { today: number; total: number };
+  return {
+    me: stats,
+    rank,
+    community: {
+      players: (players.results[0] as { n: number }).n,
+      activeToday: (active.results[0] as { n: number }).n,
+      battlesToday: d.today,
+      battlesTotal: d.total,
+    },
+  };
 }

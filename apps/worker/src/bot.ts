@@ -2,7 +2,7 @@ import { Bot, type Context, InlineKeyboard } from 'grammy';
 import type { InlineQueryResultArticle } from 'grammy/types';
 import { type Mode, newRoomId } from '@battleship/shared';
 import { refreshBoard } from './board';
-import { ensureUser, topInGroup, topPlayers } from './db';
+import { ensureUser, getProfile, topInGroup, topPlayers } from './db';
 import { appLink, type Env, roomPayload } from './env';
 import { esc } from './tg';
 
@@ -19,8 +19,22 @@ export function makeBot(env: Env): Bot {
     if (ctx.chat.type !== 'private' || !ctx.from) return;
     const ref = /^ref_(\d+)$/.exec(ctx.match ?? '')?.[1];
     await ensureUser(env.DB, ctx.from, ref ? Number(ref) : undefined);
+    const p = await getProfile(env.DB, ctx.from.id);
+    const me = p.me;
+    const mine =
+      me && me.games > 0
+        ? `<b>Your stats</b>\n🏆 ${me.wins} wins / ${me.games} games (${Math.round((100 * me.wins) / me.games)}%)` +
+          ` · 🎯 ${me.shots ? Math.round((100 * me.hits) / me.shots) : 0}% accuracy\n` +
+          `🔥 ${me.streak}-day streak (best ${me.best_streak})` +
+          (p.rank ? ` · 🌍 #${p.rank} worldwide` : '') +
+          (me.referrals ? ` · 👥 ${me.referrals} recruits` : '') +
+          '\n\n'
+        : '';
+    const world = `🌍 ${p.community.players} captains · ${p.community.battlesToday} battles today\n\n`;
     await ctx.reply(
       '⚓ <b>Battleship</b>\n\nSink your friends’ fleets in 1v1 duels, free-for-alls of up to 6, or team battles.\n\n' +
+        mine +
+        world +
         '• Tap <b>Play</b> to open the game\n• Add me to a group and send /battle\n• Type @' +
         esc(env.BOT_USERNAME) +
         ' in any chat to challenge someone',

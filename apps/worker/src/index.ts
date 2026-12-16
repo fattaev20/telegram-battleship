@@ -3,7 +3,7 @@ import { modeFromRoomId } from '@battleship/shared';
 import { displayName, verifyInitData } from './auth';
 import { bragArticle, challengeArticle, makeBot, setupBot } from './bot';
 import { tg } from './tg';
-import { ensureUser, getStats, topGroups, topPlayers } from './db';
+import { ensureUser, getProfile, topGroups, topPlayers } from './db';
 import type { Env } from './env';
 
 export { Room } from './room';
@@ -64,7 +64,7 @@ export default {
           return json({ id: prepared?.id ?? null });
         }
         case '/api/me':
-          return json(await getStats(env.DB, user.id));
+          return json(await getProfile(env.DB, user.id));
         case '/api/top': {
           const [players, groups] = await Promise.all([topPlayers(env.DB), topGroups(env.DB)]);
           return json({ players, groups });

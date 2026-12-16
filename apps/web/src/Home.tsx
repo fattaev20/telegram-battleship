@@ -12,16 +12,62 @@ interface Stats {
   referrals: number;
 }
 
+interface Profile {
+  me: Stats | null;
+  rank: number | null;
+  community: { players: number; activeToday: number; battlesToday: number; battlesTotal: number };
+}
+
+const pct = (a: number, b: number) => (b ? Math.round((100 * a) / b) : 0);
+
+function StatsCard({ p }: { p: Profile }) {
+  const me = p.me;
+  if (!me || me.games === 0) {
+    return (
+      <section class="card center">
+        <b>Welcome aboard, captain!</b>
+        <p class="muted">Win your first battle to get on the leaderboard.</p>
+      </section>
+    );
+  }
+  const tiles: Array<[string, string | number, string]> = [
+    ['🏆', me.wins, 'wins'],
+    ['⚔️', me.games, 'battles'],
+    ['📈', `${pct(me.wins, me.games)}%`, 'win rate'],
+    ['🎯', `${pct(me.hits, me.shots)}%`, 'accuracy'],
+    ['🔥', me.streak, `day streak · best ${me.best_streak}`],
+    ['🌍', p.rank ? `#${p.rank}` : '–', 'world rank'],
+  ];
+  return (
+    <section class="card">
+      <div class="row between">
+        <b>Your stats</b>
+        {me.referrals > 0 && <span class="muted">👥 {me.referrals} recruited</span>}
+      </div>
+      <div class="tiles">
+        {tiles.map(([icon, value, label]) => (
+          <div class="tile" key={label}>
+            <div class="tile-value">
+              {icon} {value}
+            </div>
+            <div class="tile-label">{label}</div>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 interface Props {
   open: (room: string, opts?: { quick?: boolean; practice?: boolean }) => void;
   onTop: () => void;
 }
 
 export function Home({ open, onTop }: Props) {
-  const [stats, setStats] = useState<Stats | null>(null);
+  const [profile, setProfile] = useState<Profile | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
-    getJson<Stats | null>('/api/me').then(setStats, () => {});
+    getJson<Profile>('/api/me').then(setProfile, () => {});
   }, []);
 
   const create = (mode: Mode) => open(newRoomId(mode));
@@ -40,26 +86,15 @@ export function Home({ open, onTop }: Props) {
       <header class="hero">
         <div class="logo">⚓</div>
         <h1>Battleship</h1>
-        {stats && stats.games > 0 && (
-          <div class="stats">
-            <span>
-              🏆 <b>{stats.wins}</b> wins
-            </span>
-            <span>
-              🎯 <b>{stats.shots ? Math.round((100 * stats.hits) / stats.shots) : 0}%</b>
-            </span>
-            <span>
-              🔥 <b>{stats.streak}</b> day streak
-            </span>
-            {stats.referrals > 0 && (
-              <span>
-                👥 <b>{stats.referrals}</b> recruits
-              </span>
-            )}
-          </div>
+        {profile && (
+          <p class="muted">
+            🌍 {profile.community.players} captains · {profile.community.activeToday} active today ·{' '}
+            {profile.community.battlesToday} battles today
+          </p>
         )}
       </header>
       <div class="stack">
+        {profile && <StatsCard p={profile} />}
         <button class="btn primary big wide" disabled={busy} onClick={quick}>
           ⚡ Quick match
         </button>

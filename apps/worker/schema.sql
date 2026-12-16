@@ -38,3 +38,6 @@ CREATE TABLE IF NOT EXISTS live_games (
   updated INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS live_games_chat ON live_games (chat_id, updated);
+
+-- Community numbers for the home screen
+CREATE TABLE IF NOT EXISTS daily_stats (day TEXT PRIMARY KEY, battles INTEGER NOT NULL DEFAULT 0);
