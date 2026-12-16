@@ -241,16 +241,28 @@ describe('battle royale', () => {
     expect(g.turn).toBe('p1');
   });
 
-  it('my own ships are safe from my shots', () => {
+  it('a shot also hits my own ship at that cell, so the grid never lies', () => {
     const g = royale([A, B, C]);
-    fire(g, 'p0', { target: '', x: 9, y: 9 }, 1); // miss, p1's turn
-    expect(fire(g, 'p1', { target: '', x: 0, y: 0 }, 2)).toBeNull(); // hits A, not B's own ship
-    expect(g.events.map((e) => e.target)).toEqual(['p0']);
-    expect(g.players[1].marks[key(0, 0)]).toBeUndefined();
-    fire(g, 'p1', { target: '', x: 9, y: 9 }, 3); // miss, p2's turn
-    expect(fire(g, 'p2', { target: '', x: 0, y: 0 }, 4)).toBeNull(); // still open on B's board
-    expect(g.events.map((e) => e.target)).toEqual(['p1']);
-    expect(g.ocean!.owners[key(0, 0)]).toEqual(['p0', 'p1']);
+    expect(fire(g, 'p0', { target: '', x: 1, y: 0 }, 1)).toBeNull(); // A and B both have a ship here
+    expect(g.events.map((e) => e.target).sort()).toEqual(['p0', 'p1']);
+    expect(g.turn).toBe('p0'); // hit an opponent: shoot again
+    expect(g.players[0].hits).toBe(1);
+    expect(fire(g, 'p0', { target: '', x: 0, y: 2 }, 2)).toBeNull(); // only my own ship
+    expect(g.turn).toBe('p1'); // hitting only yourself counts as a miss
+  });
+
+  it('sinking the last enemy and yourself with one shot wins', () => {
+    const g = royale([A, B, C]);
+    g.players[2].alive = false;
+    const a = g.players[0], b = g.players[1];
+    // Leave A and B with one ship cell each at the same spot.
+    for (const [x, y] of a.ships!.flatMap(shipCells)) if (key(x, y) !== key(0, 0)) a.marks[key(x, y)] = 'sunk';
+    for (const [x, y] of b.ships!.flatMap(shipCells)) if (key(x, y) !== key(0, 0)) b.marks[key(x, y)] = 'sunk';
+    a.marks[key(1, 0)] = a.marks[key(2, 0)] = 'hit';
+    b.marks[key(1, 0)] = b.marks[key(2, 0)] = 'hit';
+    expect(fire(g, 'p0', { target: '', x: 0, y: 0 }, 1)).toBeNull();
+    expect(g.phase).toBe('finished');
+    expect(a.place).toBe(1);
   });
 
   it('sinking a whole fleet knocks the player out; the turn skips them; last one standing wins', () => {

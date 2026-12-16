@@ -5,8 +5,8 @@
 //  - teams: "team duel". Same as a duel, but each side is a team sharing one fleet
 //           (stored on the team captain) and teammates take turns firing.
 //  - ffa:   "Battle Royale". Everyone has their own board, but all players shoot at one
-//           shared target grid: a shot at a cell hits that cell on every opponent's board.
-//           Players take turns; a hit on anyone shoots again. Last fleet afloat wins.
+//           shared target grid: a shot at a cell hits that cell on every board, your own
+//           included. Players take turns; hitting an opponent shoots again. Last fleet afloat wins.
 
 export type Mode = 'duel' | 'ffa' | 'teams';
 export type Mark = 'miss' | 'hit' | 'sunk';
@@ -481,21 +481,15 @@ function nextAlive(g: Game, from: Player): string {
   return from.id;
 }
 
-/** Living opponents of `by` not yet shot at cell `k`. */
-export function openTargets(g: Game, by: { id: string }, k: string): Player[] {
-  return g.players.filter((t) => t.id !== by.id && t.alive && !t.marks[k]);
-}
-
 /** One shot at the shared grid lands on every living opponent's board. */
 function fireOcean(g: Game, by: Player, shot: Shot, now: number): string | null {
   if (g.turn !== by.id) return 'Not your turn';
   if (!inBounds(g, shot)) return 'Off the board';
   const o = g.ocean!;
   const k = key(shot.x, shot.y);
-  // A cell stays open while some living opponent hasn't been shot there yet
-  // (e.g. it was fired by that opponent, whose own board it doesn't touch).
-  const targets = openTargets(g, by, k);
-  if (!targets.length) return 'Already shot there';
+  if (o.marks[k]) return 'Already shot there';
+  // Every living board takes the shot, the shooter's own too, so the grid never lies.
+  const targets = g.players.filter((t) => t.alive);
   by.idle = 0;
   by.shots++;
   const evs: ShotEvent[] = [];
@@ -519,19 +513,25 @@ function fireOcean(g: Game, by: Player, shot: Shot, now: number): string | null 
       if (eliminated) {
         t.alive = false;
         t.outAt = now;
-        by.kills++;
+        if (t !== by) by.kills++;
       }
     }
     evs.push({ target: t.id, x: shot.x, y: shot.y, by: by.id, result, eliminated, at: now });
   }
-  if (evs.length) by.hits++;
+  const hitFoe = evs.some((e) => e.target !== by.id);
+  if (hitFoe) by.hits++;
+  // Sank the last enemy and yourself with one shot: the shooter takes it.
+  if (!by.alive && !g.players.some((p) => p.alive)) {
+    by.alive = true;
+    by.outAt = undefined;
+  }
   if (evs.length && o.marks[k] !== 'sunk') o.marks[k] = 'hit';
   if (!o.marks[k]) o.marks[k] = 'miss';
   o.owners[k] = [...(o.owners[k] ?? []), ...evs.map((e) => e.target)];
   g.events = evs.length ? evs : [{ target: '', x: shot.x, y: shot.y, by: by.id, result: 'miss', eliminated: false, at: now }];
   checkWinner(g, now);
   if (g.phase === 'playing') {
-    if (!evs.length) g.turn = nextAlive(g, by);
+    if (!hitFoe || !by.alive) g.turn = nextAlive(g, by);
     g.deadline = now + g.cfg.turnMs;
   }
   return null;
@@ -707,8 +707,9 @@ function huntAround(hits: Array<[number, number]>, free: (x: number, y: number) 
 
 function aiOcean(g: Game, me: Player, rng: Rng, dumb: boolean): Shot | null {
   const o = g.ocean!;
-  const free = (x: number, y: number) =>
-    x >= 0 && y >= 0 && x < g.cfg.size && y < g.cfg.size && openTargets(g, me, key(x, y)).length > 0;
+  const mine = new Set((me.ships ?? []).flatMap(shipCells).map(([x, y]) => key(x, y)));
+  const free = (x: number, y: number, self = false) =>
+    x >= 0 && y >= 0 && x < g.cfg.size && y < g.cfg.size && !o.marks[key(x, y)] && (self || !mine.has(key(x, y)));
   if (!dumb) {
     // Finish wounded ships first.
     const hits = Object.entries(o.marks)
@@ -720,8 +721,10 @@ function aiOcean(g: Game, me: Player, rng: Rng, dumb: boolean): Shot | null {
       return { target: '', x, y };
     }
   }
-  const pool: Array<[number, number]> = [];
+  let pool: Array<[number, number]> = [];
   for (let x = 0; x < g.cfg.size; x++) for (let y = 0; y < g.cfg.size; y++) if (free(x, y)) pool.push([x, y]);
+  // Only own-ship cells left: friendly fire it is.
+  if (!pool.length) for (let x = 0; x < g.cfg.size; x++) for (let y = 0; y < g.cfg.size; y++) if (free(x, y, true)) pool.push([x, y]);
   if (!pool.length) return null;
   const [x, y] = pool[Math.floor(rng() * pool.length)];
   return { target: '', x, y };

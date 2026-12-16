@@ -462,13 +462,10 @@ function RoyaleBattle({ game, me, send }: { game: GameView; me?: PlayerView; sen
     return c;
   }, [o.owners]);
   const myTurn = !!me && me.alive && game.turn === me.id;
-  // A cell is open while some living opponent hasn't been shot there yet.
   const open = useMemo(() => {
     const s = new Set<string>();
     if (!myTurn) return s;
-    const foes = game.players.filter((p) => p.alive && p.id !== me!.id);
-    for (let x = 0; x < game.cfg.size; x++)
-      for (let y = 0; y < game.cfg.size; y++) if (foes.some((p) => !p.marks[key(x, y)])) s.add(key(x, y));
+    for (let x = 0; x < game.cfg.size; x++) for (let y = 0; y < game.cfg.size; y++) if (!o.marks[key(x, y)]) s.add(key(x, y));
     return s;
   }, [game, myTurn]);
   const last = useMemo(() => new Set(game.events.map((e) => key(e.x, e.y))), [game.events]);
@@ -485,7 +482,10 @@ function RoyaleBattle({ game, me, send }: { game: GameView; me?: PlayerView; sen
       line =
         `${by}: ` +
         hits
-          .map((e) => `${e.eliminated ? '💀' : e.result === 'sunk' ? '🔥' : '💥'} ${nameOf(game, e.target)}`)
+          .map(
+            (e) =>
+              `${e.eliminated ? '💀' : e.result === 'sunk' ? '🔥' : '💥'} ${e.target === e.by ? 'own ship!' : nameOf(game, e.target)}`,
+          )
           .join(', ') +
         (hits.length > 1 ? ' · double hit!' : '');
   }
@@ -518,10 +518,11 @@ function RoyaleBattle({ game, me, send }: { game: GameView; me?: PlayerView; sen
         ))}
       </div>
       <section class="card">
-        <b>🎯 Shared grid · hits every opponent</b>
+        <b>🎯 Shared grid · a shot hits every map</b>
+        <p class="muted">Grey = your ships. Firing there hits you too!</p>
         <Board
           size={game.cfg.size}
-          ships={game.players.filter((p) => p.id !== me?.id).flatMap((p) => p.ships)}
+          ships={game.players.flatMap((p) => p.ships)}
           marks={o.marks}
           colors={colors}
           focus={last}
