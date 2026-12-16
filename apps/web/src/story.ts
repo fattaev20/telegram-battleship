@@ -1,7 +1,10 @@
 // "Share to Story": draws a 1080×1920 result picture, uploads it, and opens Telegram's story editor.
-import { type GameView, type PlayerView, key, shipCells, skinOf } from '@battleship/shared';
+import { type GameView, type Key, type PlayerView, key, shipCells, skinOf } from '@battleship/shared';
 import { T } from './lang';
 import { WebApp, api, myId } from './tg';
+
+/** For previews and tests. */
+export const drawStory = draw;
 
 export const canStory = () => !!WebApp?.shareToStory && !!WebApp.isVersionAtLeast?.('7.8');
 
@@ -15,98 +18,150 @@ function shownBoard(game: GameView, me: PlayerView): PlayerView {
   return enemies[0] ?? me;
 }
 
-function draw(game: GameView, me: PlayerView, won: boolean): HTMLCanvasElement {
+function loadImg(src: string): Promise<HTMLImageElement> {
+  return new Promise((ok, fail) => {
+    const im = new Image();
+    im.onload = () => ok(im);
+    im.onerror = fail;
+    im.src = src;
+  });
+}
+
+const INK = '#2b2620';
+const MUTED = '#6f6558';
+const serif = (px: number, w = 700) => `${w} ${px}px Georgia, 'Times New Roman', 'Noto Serif', serif`;
+const sans = (px: number, w = 500) => `${w} ${px}px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif`;
+
+/** Letter-spaced caps, like an engraved museum label. */
+function caps(g: CanvasRenderingContext2D, text: string, x: number, y: number, spacing: number) {
+  const t = text.toLocaleUpperCase();
+  (g as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing = `${spacing}px`;
+  g.fillText(t, x + spacing / 2, y);
+  (g as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing = '0px';
+}
+
+/** Collectible-card style: parchment backdrop, serif caps, your flagship model, battle map and stats. */
+async function draw(game: GameView, me: PlayerView, won: boolean): Promise<HTMLCanvasElement> {
   const c = document.createElement('canvas');
   c.width = W;
   c.height = H;
   const g = c.getContext('2d')!;
-  const font = (px: number, weight = 700) => `${weight} ${px}px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif`;
+  const skin = skinOf(me.fx);
 
-  const bg = g.createLinearGradient(0, 0, 0, H);
-  bg.addColorStop(0, won ? '#1b3a6b' : '#2a1f3d');
-  bg.addColorStop(1, '#0b1424');
+  // Parchment studio backdrop with a soft vignette.
+  const bg = g.createRadialGradient(W / 2, H * 0.4, 100, W / 2, H * 0.45, H * 0.8);
+  bg.addColorStop(0, '#ebe5dc');
+  bg.addColorStop(1, '#c9c0b3');
   g.fillStyle = bg;
   g.fillRect(0, 0, W, H);
 
   g.textAlign = 'center';
-  g.fillStyle = '#e8eef7';
-  g.font = font(64, 600);
-  g.fillText(`⚓ ${T('title')}`, W / 2, 190);
-  g.font = font(150, 800);
-  g.fillStyle = won ? '#ffd60a' : '#e8eef7';
-  g.fillText(won ? `🏆 ${T('victory')}` : T('defeated'), W / 2, 390);
+  g.fillStyle = INK;
+  g.font = serif(62);
+  const result = (won ? T('victory') : T('defeated')).replace(/[!！]/g, '');
+  caps(g, `Ship Arena • ${result}`, W / 2, 170, 3);
+  g.font = sans(34);
+  g.fillStyle = MUTED;
+  caps(g, `${me.name.replace(/^🤖\s*/, '')} — ${T(`skin_${skin.id}` as Key)}`, W / 2, 232, 4);
 
-  // Board
+  // Flagship model, feathered into the backdrop.
+  try {
+    const im = await loadImg(`/story/${skin.id}.jpg`);
+    const w = 860;
+    const h = (im.height / im.width) * w;
+    const o = document.createElement('canvas');
+    o.width = w;
+    o.height = h;
+    const og = o.getContext('2d')!;
+    og.drawImage(im, 0, 0, w, h);
+    og.globalCompositeOperation = 'destination-in';
+    // Elliptical fade that reaches zero before the picture's edges, so no box shows.
+    og.setTransform(w / h, 0, 0, 1, 0, 0);
+    const mask = og.createRadialGradient(h / 2, h / 2, h * 0.34, h / 2, h / 2, h * 0.5);
+    mask.addColorStop(0, 'rgba(0,0,0,1)');
+    mask.addColorStop(1, 'rgba(0,0,0,0)');
+    og.fillStyle = mask;
+    og.fillRect(0, 0, h, h);
+    g.drawImage(o, (W - w) / 2, 262);
+  } catch {
+    /* image missing: card still works without it */
+  }
+  g.fillStyle = INK;
+  g.font = sans(30, 600);
+  caps(g, T('story_flagship'), W / 2, 1075, 5);
+
+  // Battle map (left) and stats (right).
   const b = shownBoard(game, me);
   const n = game.cfg.size;
-  const size = 840;
-  const gap = 8;
+  const size = 470;
+  const gap = n > 8 ? 5 : 8;
   const cell = (size - gap * (n - 1)) / n;
-  const x0 = (W - size) / 2;
-  const y0 = 500;
+  const x0 = 90;
+  const y0 = 1150;
   const ships = new Set(b.ships.flatMap((s) => shipCells(s).map(([x, y]) => key(x, y))));
-  const ship = skinOf(b.skin).deck;
-  const sail = skinOf(b.skin).sail;
   for (let y = 0; y < n; y++)
     for (let x = 0; x < n; x++) {
       const k = key(x, y);
       const m = b.marks[k];
-      g.fillStyle = m === 'sunk' ? '#c62828' : m === 'hit' ? '#ff7a1a' : ships.has(k) ? ship : m === 'miss' ? '#16233a' : '#1e3354';
       const px = x0 + x * (cell + gap);
       const py = y0 + y * (cell + gap);
+      g.fillStyle = m === 'sunk' ? '#8e2a20' : m === 'hit' ? '#b8522a' : ships.has(k) ? '#7a6650' : m === 'miss' ? '#e6dfd4' : '#cbc1b3';
       g.beginPath();
-      g.roundRect(px, py, cell, cell, cell * 0.18);
+      g.roundRect(px, py, cell, cell, cell * 0.16);
       g.fill();
-      if (ships.has(k) && !m) {
-        g.fillStyle = sail;
-        g.beginPath();
-        g.roundRect(px + cell * 0.32, py + cell * 0.32, cell * 0.36, cell * 0.36, cell * 0.08);
-        g.fill();
-      }
       if (m === 'miss') {
-        g.fillStyle = 'rgba(232,238,247,0.6)';
+        g.fillStyle = '#8c8173';
         g.beginPath();
-        g.arc(px + cell / 2, py + cell / 2, cell * 0.16, 0, Math.PI * 2);
+        g.arc(px + cell / 2, py + cell / 2, cell * 0.14, 0, Math.PI * 2);
         g.fill();
       } else if (m === 'hit' || m === 'sunk') {
-        g.fillStyle = '#fff';
-        g.font = font(cell * 0.6);
+        g.fillStyle = '#f3ece2';
+        g.font = sans(cell * 0.55, 700);
         g.textBaseline = 'middle';
         g.fillText('✕', px + cell / 2, py + cell / 2 + 2);
         g.textBaseline = 'alphabetic';
       }
     }
+  g.fillStyle = INK;
+  g.font = sans(28, 600);
+  caps(g, T('story_map'), x0 + size / 2, y0 + size + 56, 5);
 
-  // Stats
   const acc = me.shots ? Math.round((100 * me.hits) / me.shots) : 0;
   const stats: Array<[string, string]> = [
-    [`🎯 ${acc}%`, T('t_accuracy')],
-    [`💥 ${me.hits}`, T('story_hits')],
-    [`💣 ${me.shots}`, T('story_shots')],
+    [`${acc}%`, T('t_accuracy')],
+    [`${me.hits}`, T('story_hits')],
+    [`${me.shots}`, T('story_shots')],
   ];
-  const sy = y0 + size + 170;
+  const sx = x0 + size + (W - x0 - size) / 2;
   stats.forEach(([v, l], i) => {
-    const cx = W / 6 + (i * W) / 3;
-    g.fillStyle = '#e8eef7';
-    g.font = font(76, 800);
-    g.fillText(v, cx, sy);
-    g.fillStyle = '#8aa0bb';
-    g.font = font(38, 500);
-    g.fillText(l, cx, sy + 60);
+    const y = y0 + 95 + i * 160;
+    g.fillStyle = INK;
+    g.font = serif(96);
+    g.fillText(v, sx, y);
+    g.fillStyle = MUTED;
+    g.font = sans(28, 600);
+    caps(g, l, sx, y + 48, 4);
   });
 
-  g.fillStyle = '#e8eef7';
-  g.font = font(54, 700);
-  g.fillText(T('story_cta'), W / 2, H - 230);
-  g.fillStyle = '#8aa0bb';
-  g.font = font(44, 500);
-  g.fillText(`@${import.meta.env.VITE_BOT_USERNAME || 'ShipArenaBot'}`, W / 2, H - 160);
+  // Footer
+  g.strokeStyle = 'rgba(43,38,32,0.25)';
+  g.lineWidth = 2;
+  g.beginPath();
+  g.moveTo(140, H - 215);
+  g.lineTo(W - 140, H - 215);
+  g.stroke();
+  g.fillStyle = INK;
+  g.font = serif(46);
+  g.fillText(T('story_cta'), W / 2, H - 135);
+  g.fillStyle = MUTED;
+  g.font = sans(36);
+  g.fillText(`@${import.meta.env.VITE_BOT_USERNAME || 'ShipArenaBot'}`, W / 2, H - 75);
   return c;
 }
 
 /** Draws, uploads and opens the story editor. Throws if anything fails. */
 export async function shareStory(game: GameView, me: PlayerView, won: boolean): Promise<void> {
-  const canvas = draw(game, me, won);
+  const canvas = await draw(game, me, won);
   const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/jpeg', 0.85));
   if (!blob) throw new Error('canvas');
   const res = await fetch(api('/api/story'), { method: 'POST', body: blob, headers: { 'content-type': 'image/jpeg' } });
