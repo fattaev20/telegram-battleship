@@ -1,4 +1,5 @@
 // Thin wrapper over the Telegram WebApp SDK, with a browser fallback for local development.
+import { T, lang } from './lang';
 
 interface WebAppSDK {
   initData: string;
@@ -57,7 +58,7 @@ export const haptic = {
 };
 
 export const api = (path: string, params: Record<string, string> = {}) =>
-  `${path}?${new URLSearchParams({ ...params, auth: initData })}`;
+  `${path}?${new URLSearchParams({ ...params, lang, auth: initData })}`;
 
 export async function getJson<T>(path: string, params: Record<string, string> = {}): Promise<T> {
   const r = await fetch(api(path, params));
@@ -84,7 +85,7 @@ export async function share(room: string, brag?: string): Promise<void> {
   const bot = import.meta.env.VITE_BOT_USERNAME || 'ShipArenaBot';
   const app = import.meta.env.VITE_APP_SHORT_NAME || '';
   const link = `https://t.me/${bot}${app ? `/${app}` : ''}?startapp=${room}_${myId}`;
-  const text = brag ? 'Think you can beat me at Battleship? 😏' : 'Join my Battleship battle! ⚓';
+  const text = brag ? T('share_brag') : T('share_join');
   const url = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(text)}`;
   if (WebApp) WebApp.openTelegramLink(url);
   else navigator.clipboard?.writeText(link);

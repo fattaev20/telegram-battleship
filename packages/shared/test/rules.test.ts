@@ -20,6 +20,7 @@ import {
   nextWake,
   PLACE_MS,
   proposeRematch,
+  removePlayer,
   randomFleet,
   resetForRematch,
   setFleet,
@@ -193,78 +194,54 @@ describe('join timer', () => {
   });
 });
 
-describe('battle royale', () => {
-  /** p0 shoots first. Fleets are set by hand so tests can pick overlapping cells. */
-  function royale(fleets: Ship[][]) {
+describe('battle royale (territories)', () => {
+  const F: Ship[] = [
+    { x: 0, y: 0, len: 3, vertical: false },
+    { x: 0, y: 2, len: 2, vertical: false },
+    { x: 0, y: 4, len: 2, vertical: false },
+  ];
+  /** Everyone uses fleet F; p0 shoots first. */
+  function royale(n = 3) {
     const g = createGame('ffa');
-    fleets.forEach((f, i) => {
+    for (let i = 0; i < n; i++) {
       addPlayer(g, `p${i}`, `P${i}`);
-      expect(setFleet(g, `p${i}`, f)).toBeNull();
-    });
+      expect(setFleet(g, `p${i}`, F)).toBeNull();
+    }
     expect(start(g, 0, () => 0)).toBeNull();
     expect(g.phase).toBe('playing');
     expect(g.turn).toBe('p0');
     return g;
   }
-  const A: Ship[] = [
-    { x: 0, y: 0, len: 3, vertical: false },
-    { x: 0, y: 2, len: 2, vertical: false },
-    { x: 0, y: 4, len: 2, vertical: false },
-  ];
-  const B: Ship[] = [
-    { x: 0, y: 0, len: 3, vertical: false },
-    { x: 5, y: 5, len: 2, vertical: false },
-    { x: 5, y: 7, len: 2, vertical: false },
-  ];
-  const C: Ship[] = [
-    { x: 9, y: 0, len: 3, vertical: true },
-    { x: 5, y: 5, len: 2, vertical: false },
-    { x: 0, y: 9, len: 2, vertical: false },
-  ];
 
-  it('everyone places their own fleet; ships may share cells across boards', () => {
-    const g = royale([A, B, C]);
-    expect(g.players.every((p) => p.ships!.length === 3)).toBe(true);
+  it('each player places 3 ships in a 6x6 zone', () => {
+    expect(configFor('ffa')).toMatchObject({ size: 6, fleet: [3, 2, 2] });
+    for (let i = 0; i < 50; i++) expect(validateFleet(configFor('ffa'), randomFleet(configFor('ffa')))).toBeNull();
   });
 
-  it('one shot hits every opponent at that cell; a hit shoots again, a miss passes the turn', () => {
-    const g = royale([A, B, C]);
-    expect(fire(g, 'p1', { target: '', x: 9, y: 9 }, 1)).toMatch(/turn/);
-    expect(fire(g, 'p0', { target: '', x: 5, y: 5 }, 1)).toBeNull(); // B and C both have a ship here
-    expect(g.events.map((e) => e.target).sort()).toEqual(['p1', 'p2']);
-    expect(g.ocean!.owners[key(5, 5)].sort()).toEqual(['p1', 'p2']);
+  it('fire at any opponent zone; a hit shoots again, a miss passes to the next player', () => {
+    const g = royale();
+    expect(fire(g, 'p0', { target: 'p0', x: 5, y: 5 }, 1)).not.toBeNull(); // not my own zone
+    expect(fire(g, 'p1', { target: 'p0', x: 5, y: 5 }, 1)).toMatch(/turn/);
+    expect(fire(g, 'p0', { target: 'p2', x: 0, y: 0 }, 1)).toBeNull();
+    expect(g.players[2].marks[key(0, 0)]).toBe('hit');
     expect(g.turn).toBe('p0');
-    expect(fire(g, 'p0', { target: '', x: 5, y: 5 }, 2)).toMatch(/Already/);
-    expect(fire(g, 'p0', { target: '', x: 6, y: 5 }, 2)).toBeNull();
-    expect(g.events.every((e) => e.result === 'sunk')).toBe(true);
-    expect(fire(g, 'p0', { target: '', x: 3, y: 3 }, 3)).toBeNull(); // miss
+    expect(fire(g, 'p0', { target: 'p1', x: 5, y: 5 }, 2)).toBeNull();
     expect(g.turn).toBe('p1');
   });
 
-  it('my own ships are safe from my shots', () => {
-    const g = royale([A, B, C]);
-    fire(g, 'p0', { target: '', x: 9, y: 9 }, 1); // miss, p1's turn
-    expect(fire(g, 'p1', { target: '', x: 0, y: 0 }, 2)).toBeNull(); // hits A, not B's own ship
-    expect(g.events.map((e) => e.target)).toEqual(['p0']);
-    expect(g.players[1].marks[key(0, 0)]).toBeUndefined();
-    fire(g, 'p1', { target: '', x: 9, y: 9 }, 3); // miss, p2's turn
-    expect(fire(g, 'p2', { target: '', x: 0, y: 0 }, 4)).toBeNull(); // still open on B's board
-    expect(g.events.map((e) => e.target)).toEqual(['p1']);
-    expect(g.ocean!.owners[key(0, 0)]).toEqual(['p0', 'p1']);
-  });
-
-  it('sinking a whole fleet knocks the player out; the turn skips them; last one standing wins', () => {
-    const g = royale([A, B, C]);
+  it('sunk fleets are skipped; last one standing wins', () => {
+    const g = royale();
     let now = 1;
-    for (const [x, y] of B.flatMap(shipCells)) expect(fire(g, 'p0', { target: '', x, y }, now++)).toBeNull();
+    for (const [x, y] of F.flatMap(shipCells)) expect(fire(g, 'p0', { target: 'p1', x, y }, now++)).toBeNull();
     expect(g.players[1].alive).toBe(false);
-    fire(g, 'p0', { target: '', x: 3, y: 3 }, now++); // miss
+    fire(g, 'p0', { target: 'p2', x: 5, y: 5 }, now++); // miss
     expect(g.turn).toBe('p2');
-    expect(fire(g, 'p2', { target: '', x: 9, y: 9 }, now++)).toBeNull(); // miss
+    fire(g, 'p2', { target: 'p0', x: 5, y: 5 }, now++); // miss
     expect(g.turn).toBe('p0');
-    for (const [x, y] of C.flatMap(shipCells)) fire(g, 'p0', { target: '', x, y }, now++);
+    for (const [x, y] of F.flatMap(shipCells)) fire(g, 'p0', { target: 'p2', x, y }, now++);
     expect(g.phase).toBe('finished');
     expect(g.players[0].place).toBe(1);
+    expect(g.players[0].kills).toBe(2);
   });
 
   it('bots finish a game by themselves', () => {
@@ -278,10 +255,32 @@ describe('battle royale', () => {
   });
 
   it('views hide other fleets until sunk', () => {
-    const g = royale([A, B, C]);
-    const v = viewFor(g, 'p0');
+    const v = viewFor(royale(), 'p0');
     expect(v.players[0].ships).toHaveLength(3);
     expect(v.players[1].ships).toHaveLength(0);
+  });
+});
+
+describe('leaving before the battle', () => {
+  it('a player can leave during placement; too few players sends the room back to the lobby', () => {
+    const g = createGame('ffa');
+    for (const id of ['a', 'b', 'c']) addPlayer(g, id, id);
+    start(g, 0);
+    expect(g.phase).toBe('placing');
+    removePlayer(g, 'c', 10);
+    expect(g.phase).toBe('lobby');
+    expect(g.players).toHaveLength(2);
+    expect(g.deadline).toBe(10 + LOBBY_MS);
+  });
+
+  it('a duel goes back to waiting when the opponent leaves during placement', () => {
+    const g = createGame('duel');
+    addPlayer(g, 'a', 'a');
+    addPlayer(g, 'b', 'b');
+    start(g, 0);
+    removePlayer(g, 'b', 5);
+    expect(g.phase).toBe('lobby');
+    expect(g.players.map((p) => p.id)).toEqual(['a']);
   });
 });
 

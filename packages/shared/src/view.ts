@@ -32,12 +32,6 @@ export interface PlayerView {
   marks: Record<string, Mark>;
 }
 
-export interface OceanView {
-  marks: Record<string, Mark>;
-  /** Players hit at each fired cell. */
-  owners: Record<string, string[]>;
-}
-
 export interface GameView {
   mode: Mode;
   cfg: Config;
@@ -48,7 +42,6 @@ export interface GameView {
   winnerTeam: number | null;
   events: ShotEvent[];
   players: PlayerView[];
-  ocean: OceanView | null;
   rematch: Rematch | null;
 }
 
@@ -64,9 +57,6 @@ export function viewFor(g: Game, viewerId: string, now = Date.now()): GameView {
     winnerTeam: g.winnerTeam,
     events: g.events,
     rematch: g.rematch ?? null,
-    ocean: g.ocean
-      ? { marks: g.ocean.marks, owners: g.ocean.owners }
-      : null,
     players: g.players.map((p) => {
       const friendly = !!me && (p.id === me.id || (g.mode === 'teams' && p.team === me.team));
       const marks = p.marks;

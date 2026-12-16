@@ -1,5 +1,5 @@
 import { webhookCallback } from 'grammy';
-import { modeFromRoomId } from '@battleship/shared';
+import { langOf, modeFromRoomId } from '@battleship/shared';
 import { displayName, verifyInitData } from './auth';
 import { bragArticle, challengeArticle, makeBot, setupBot } from './bot';
 import { tg } from './tg';
@@ -40,6 +40,7 @@ export default {
           const headers = new Headers(req.headers);
           headers.set('x-user-id', String(user.id));
           headers.set('x-user-name', displayName(user));
+          headers.set('x-user-lang', url.searchParams.get('lang') || user.language_code || '');
           return env.ROOM.get(env.ROOM.idFromName(room)).fetch(new Request(req.url, { headers }));
         }
         case '/api/quick': {
@@ -52,8 +53,8 @@ export default {
           if (!modeFromRoomId(room)) return json({ error: 'bad room' }, 400);
           const brag = url.searchParams.get('brag')?.split(':').map(Number);
           const result = brag
-            ? bragArticle(env, room, user, brag[0] || 0, brag[1] || 0, brag[2] === 1)
-            : challengeArticle(env, room, user);
+            ? bragArticle(env, room, user, brag[0] || 0, brag[1] || 0, brag[2] === 1, langOf(url.searchParams.get('lang') || user.language_code))
+            : challengeArticle(env, room, user, langOf(url.searchParams.get('lang') || user.language_code));
           const prepared = (await tg(env.BOT_TOKEN, 'savePreparedInlineMessage', {
             user_id: user.id,
             result,

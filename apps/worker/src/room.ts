@@ -9,7 +9,12 @@ import {
   extendLobby,
   hasJoinTimer,
   LOBBY_MS,
-  MODE_NAME,
+  type Key,
+  type Lang,
+  langOf,
+  modeName,
+  t,
+  tErr,
   nextWake,
   setReady,
   shipsAfloat,
@@ -52,11 +57,16 @@ interface Meta {
   /** Chat lobby whose join time ran out with nobody in it. */
   expired?: boolean;
   recorded?: boolean;
+  /** Language of the chat cards (whoever opened the lobby). */
+  lang?: Lang;
+  /** Each player's language, for direct messages. */
+  langs?: Record<string, Lang>;
 }
 
 interface Attachment {
   id: string;
   name: string;
+  lang?: Lang;
 }
 
 /** How often chat cards refresh their countdown (Telegram allows ~20 edits/min per group). */
@@ -95,10 +105,16 @@ export class Room extends DurableObject<Env> {
   async fetch(req: Request): Promise<Response> {
     const url = new URL(req.url);
     if (url.pathname === '/inline') {
-      const { roomId, inlineMessageId, from } = (await req.json()) as { roomId: string; inlineMessageId: string; from: number };
+      const { roomId, inlineMessageId, from, lang } = (await req.json()) as {
+        roomId: string;
+        inlineMessageId: string;
+        from: number;
+        lang?: string;
+      };
       if (!this.ensure(roomId)) return new Response('bad room', { status: 400 });
       this.meta.inline = [...(this.meta.inline ?? []).filter((x) => x !== inlineMessageId), inlineMessageId].slice(-20);
       this.meta.inviter ??= from;
+      this.meta.lang ??= langOf(lang);
       await this.save();
       this.ctx.waitUntil(this.updateCard());
       return new Response('ok');
@@ -108,12 +124,14 @@ export class Room extends DurableObject<Env> {
       const err = g ? extendLobby(g, Date.now()) : 'This battle is gone';
       if (!err) await this.commit(true);
       const secs = g ? Math.max(0, Math.round((g.deadline - Date.now()) / 1000)) : 0;
-      return Response.json(err ? { error: err } : { secs });
+      const lang = langOf(url.searchParams.get('lang'));
+      return Response.json(err ? { error: tErr(lang, err) } : { secs });
     }
     if (url.pathname === '/init') {
-      const { roomId, card } = (await req.json()) as { roomId: string; card: Card };
+      const { roomId, card, lang } = (await req.json()) as { roomId: string; card: Card; lang?: string };
       if (!this.ensure(roomId)) return new Response('bad room', { status: 400 });
       this.meta.card = card;
+      this.meta.lang = langOf(lang);
       await this.commit(true);
       return new Response('ok');
     }
@@ -125,10 +143,13 @@ export class Room extends DurableObject<Env> {
 
     const id = req.headers.get('x-user-id')!;
     const name = req.headers.get('x-user-name') ?? 'Player';
+    const lang = langOf(req.headers.get('x-user-lang'));
+    this.meta.langs = { ...(this.meta.langs ?? {}), [id]: lang };
+    this.meta.lang ??= lang;
     const pair = new WebSocketPair();
     const [client, server] = [pair[0], pair[1]];
     this.ctx.acceptWebSocket(server, [id]);
-    server.serializeAttachment({ id, name } satisfies Attachment);
+    server.serializeAttachment({ id, name, lang } satisfies Attachment);
 
     if (this.meta.expired && g.phase === 'lobby') {
       // Someone tapped an expired card: reopen the lobby with a fresh countdown.
@@ -136,7 +157,7 @@ export class Room extends DurableObject<Env> {
       g.deadline = 0;
     }
     const err = addPlayer(g, id, name);
-    if (err) this.send(server, { t: 'error', msg: `${err}. You are watching.` });
+    if (err) this.send(server, { t: 'error', msg: t(lang, 'you_watch', { err: tErr(lang, err) }) });
     await this.commit(true);
     return new Response(null, { status: 101, webSocket: client });
   }
@@ -193,7 +214,7 @@ export class Room extends DurableObject<Env> {
         cardChanged = true;
         break;
       case 'kick':
-        if (isHost && msg.id !== me.id) removePlayer(g, msg.id);
+        if (isHost && msg.id !== me.id) removePlayer(g, msg.id, now);
         cardChanged = true;
         break;
       case 'rematch': {
@@ -204,17 +225,17 @@ export class Room extends DurableObject<Env> {
       }
       case 'rematchAnswer':
         err = answerRematch(g, me.id, msg.yes);
-        if (!err && !msg.yes) this.info(`${me.name} declined the rematch`, me.id);
+        if (!err && !msg.yes) this.info('info_declined', { name: me.name }, me.id);
         break;
       case 'leave':
-        if (g.phase === 'lobby' && getPlayer(g, me.id)) {
-          removePlayer(g, me.id);
-          this.info(`${me.name} left`, me.id);
+        if ((g.phase === 'lobby' || g.phase === 'placing') && getPlayer(g, me.id)) {
+          removePlayer(g, me.id, now);
+          this.info('info_left', { name: me.name }, me.id);
           cardChanged = true;
         }
         break;
     }
-    if (err) this.send(ws, { t: 'error', msg: err });
+    if (err) this.send(ws, { t: 'error', msg: tErr(me.lang ?? 'en', err) });
     await this.commit(cardChanged);
   }
 
@@ -320,33 +341,44 @@ export class Room extends DurableObject<Env> {
 
   private liveSummary(): string | null {
     const g = this.game!;
-    const name = MODE_NAME[g.mode];
+    const L = this.L;
+    const name = modeName(L, g.mode);
     const link = this.joinLink();
     if (g.phase === 'finished' || !g.players.length) return null;
     if (g.phase === 'lobby') {
       const secs = g.deadline ? ` · ⏱ ${Math.max(0, Math.round((g.deadline - Date.now()) / 1000))}s` : '';
-      return `⏳ ${name} · ${g.players.length}/${g.cfg.maxPlayers} joined${secs} · <a href="${link}">join</a>\n    ${g.players.map((p) => esc(p.name)).join(', ')}`;
+      return `⏳ ${name} · ${t(L, 'card_joined', { n: g.players.length, m: g.cfg.maxPlayers })}${secs} · <a href="${link}">${t(L, 'card_join')}</a>\n    ${g.players.map((p) => esc(p.name)).join(', ')}`;
     }
-    if (g.phase === 'placing') return `🛠 ${name} · placing ships\n    ${g.players.map((p) => esc(p.name)).join(', ')}`;
+    if (g.phase === 'placing') return `🛠 ${name} · ${t(L, 'card_placing_line')}\n    ${g.players.map((p) => esc(p.name)).join(', ')}`;
     const tag = (p: (typeof g.players)[number]) =>
       g.mode === 'teams' ? (p.team === 0 ? '🔵 ' : '🔴 ') : '';
     const roster = g.players
       .map((p) => (p.alive ? `${tag(p)}🚢${shipsAfloat(g, p)} ${esc(p.name)}` : `☠️ <s>${esc(p.name)}</s>`))
       .join(' · ');
-    return `🔥 ${name} · <a href="${link}">watch</a>\n    ${roster}`;
+    return `🔥 ${name} · <a href="${link}">${t(L, 'card_watch')}</a>\n    ${roster}`;
   }
 
   private async syncBoard(): Promise<void> {
     const card = this.meta.card!;
     await this.recording; // so the leaderboard includes the game that just ended
     await setLive(this.env.DB, card.chatId, this.meta.roomId!, this.liveSummary());
-    await refreshBoard(this.env, card.chatId, card.title);
+    await refreshBoard(this.env, card.chatId, card.title, false, this.L);
   }
 
-  private info(msg: string, except?: string): void {
+  private info(key: Key, vars: Record<string, string>, except?: string): void {
     for (const ws of this.ctx.getWebSockets()) {
-      if ((ws.deserializeAttachment() as Attachment).id !== except) this.send(ws, { t: 'info', msg });
+      const a = ws.deserializeAttachment() as Attachment;
+      if (a.id !== except) this.send(ws, { t: 'info', msg: t(a.lang ?? 'en', key, vars) });
     }
+  }
+
+  /** Card / group language. */
+  private get L(): Lang {
+    return this.meta.lang ?? 'en';
+  }
+
+  private langFor(id: string): Lang {
+    return this.meta.langs?.[id] ?? this.L;
   }
 
   /** Rematch proposed: invite players who have the game closed. */
@@ -361,8 +393,8 @@ export class Room extends DurableObject<Env> {
           tg(this.env.BOT_TOKEN, 'sendMessage', {
             chat_id: Number(p.id),
             parse_mode: 'HTML',
-            text: `🔁 <b>${esc(by)}</b> wants a rematch!\nOpen the game within 30 seconds to accept or decline. No answer counts as a no, with no loss.`,
-            reply_markup: { inline_keyboard: [[{ text: '🔁 Open rematch', url: this.joinLink() }]] },
+            text: t(this.langFor(p.id), 'rematch_dm', { name: esc(by) }),
+            reply_markup: { inline_keyboard: [[{ text: t(this.langFor(p.id), 'btn_open_rematch'), url: this.joinLink() }]] },
           }),
         ),
     );
@@ -381,9 +413,10 @@ export class Room extends DurableObject<Env> {
             chat_id: Number(p.id),
             parse_mode: 'HTML',
             text:
-              `⚓ <b>Your battle is starting!</b>\nAgainst ${others(p.id).join(', ')}.\n` +
-              (g.phase === 'placing' ? 'You have 30 seconds to place your ships.' : 'Shots are already flying, jump in!'),
-            reply_markup: { inline_keyboard: [[{ text: '⚔️ Join now', url: this.joinLink() }]] },
+              t(this.langFor(p.id), 'start_dm', { names: others(p.id).join(', ') }) +
+              '\n' +
+              t(this.langFor(p.id), g.phase === 'placing' ? 'start_dm_place' : 'start_dm_live'),
+            reply_markup: { inline_keyboard: [[{ text: t(this.langFor(p.id), 'btn_join_now'), url: this.joinLink() }]] },
           }),
         ),
     );
@@ -394,7 +427,8 @@ export class Room extends DurableObject<Env> {
     const inline = this.meta.inline ?? [];
     const g = this.game!;
     if ((!card && !inline.length) || !this.env.BOT_TOKEN) return;
-    const modeName = MODE_NAME[g.mode];
+    const L = this.L;
+    const mode = modeName(L, g.mode);
     const medals = ['🥇', '🥈', '🥉'];
     const roster =
       [...g.players]
@@ -413,33 +447,33 @@ export class Room extends DurableObject<Env> {
           const team = g.mode === 'teams' ? (p.team === 0 ? '🔵 ' : '🔴 ') : '';
           return `${icon} ${team}${esc(p.name)}`;
         })
-        .join('\n') || '<i>Nobody yet. Be the first!</i>';
+        .join('\n') || t(L, 'card_nobody');
     let status: string;
     let button: string;
     if (g.phase === 'lobby') {
       const open = g.cfg.maxPlayers - g.players.length;
-      status = `${g.players.length}/${g.cfg.maxPlayers} in · ${open} seat${open === 1 ? '' : 's'} left`;
+      status = t(L, 'card_in', { n: g.players.length, m: g.cfg.maxPlayers, o: open });
       if (this.meta.expired) {
-        status = 'Nobody joined in time ⌛\nTap Join to reopen it.';
+        status = t(L, 'card_expired');
       } else if (hasJoinTimer(g) && g.deadline) {
         const left = g.deadline - Date.now();
-        status += `\n⏱ Starts in ${countdown(left, Math.max(LOBBY_MS, left))}`;
-        if (g.players.length < g.cfg.minPlayers) status += `\n🤖 Empty seats get bots at 0:00`;
+        status += '\n' + t(L, 'card_starts', { c: countdown(left, Math.max(LOBBY_MS, left)) });
+        if (g.players.length < g.cfg.minPlayers) status += '\n' + t(L, 'card_bots');
       }
-      button = '⚓ Join battle';
+      button = t(L, 'btn_join');
     } else if (g.phase === 'placing') {
-      status = 'Placing ships ⏱';
-      button = '👀 Watch';
+      status = t(L, 'card_placing');
+      button = t(L, 'btn_watch');
     } else if (g.phase === 'playing') {
-      status = 'Battle in progress 🔥';
-      button = '👀 Watch';
+      status = t(L, 'card_progress');
+      button = t(L, 'btn_watch');
     } else {
-      status = 'Battle over 🏁';
-      button = '🔁 Rematch';
+      status = t(L, 'card_over');
+      button = t(L, 'rematch');
     }
     const body = {
       parse_mode: 'HTML',
-      text: `<b>${modeName}</b> · ${status}\n\n${roster}`,
+      text: `<b>${mode}</b> · ${status}\n\n${roster}`,
       reply_markup: {
         inline_keyboard: [
           [
@@ -464,13 +498,13 @@ export class Room extends DurableObject<Env> {
       .sort((a, b) => (a.place ?? 99) - (b.place ?? 99))
       .map((p, i) => {
         const acc = p.shots ? Math.round((100 * p.hits) / p.shots) : 0;
-        return `${medals[i] ?? `${i + 1}.`} ${esc(p.name)} · ${p.kills} sunk fleets · ${acc}% accuracy`;
+        return `${medals[i] ?? `${i + 1}.`} ${t(this.L, 'results_row', { name: esc(p.name), k: p.kills, a: acc })}`;
       });
     await tg(this.env.BOT_TOKEN, 'sendMessage', {
       chat_id: card.chatId,
       parse_mode: 'HTML',
-      text: `🏁 <b>Battle results</b>\n\n${lines.join('\n')}\n\n/top for the group leaderboard`,
-      reply_markup: { inline_keyboard: [[{ text: '🔁 Rematch', url: this.joinLink() }]] },
+      text: `${t(this.L, 'results_title')}\n\n${lines.join('\n')}\n\n${t(this.L, 'results_top')}`,
+      reply_markup: { inline_keyboard: [[{ text: t(this.L, 'rematch'), url: this.joinLink() }]] },
     });
   }
 }

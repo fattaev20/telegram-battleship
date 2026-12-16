@@ -1,51 +1,50 @@
 import { Bot, type Context, InlineKeyboard } from 'grammy';
 import type { InlineQueryResultArticle } from 'grammy/types';
-import { type Mode, newRoomId } from '@battleship/shared';
+import { type Lang, LANGS, langOf, type Mode, modeName, newRoomId, t } from '@battleship/shared';
 import { refreshBoard } from './board';
 import { ensureUser, getProfile, topInGroup, topPlayers } from './db';
 import { appLink, type Env, roomPayload } from './env';
 import { esc } from './tg';
 
-const MODES: Record<Mode, { title: string; blurb: string }> = {
-  duel: { title: '⚔️ Duel', blurb: 'Classic 1v1 on a 10×10 board' },
-  ffa: { title: '💥 Battle Royale', blurb: '3 to 6 players, one shot hits everyone, last fleet wins' },
-  teams: { title: '🤝 Team duel', blurb: '2v2 or 3v3, one fleet per team, take turns' },
-};
+const modeInfo = (L: Lang, mode: Mode) => ({ title: modeName(L, mode), blurb: t(L, `blurb_${mode}`) });
+const langCtx = (ctx: Context): Lang => langOf(ctx.from?.language_code);
 
 export function makeBot(env: Env): Bot {
   const bot = new Bot(env.BOT_TOKEN);
 
   bot.command('start', async (ctx) => {
     if (ctx.chat.type !== 'private' || !ctx.from) return;
+    const L = langCtx(ctx);
     const ref = /^ref_(\d+)$/.exec(ctx.match ?? '')?.[1];
     await ensureUser(env.DB, ctx.from, ref ? Number(ref) : undefined);
     const p = await getProfile(env.DB, ctx.from.id);
     const me = p.me;
     const mine =
       me && me.games > 0
-        ? `<b>Your stats</b>\n🏆 ${me.wins} wins / ${me.games} games (${Math.round((100 * me.wins) / me.games)}%)` +
-          ` · 🎯 ${me.shots ? Math.round((100 * me.hits) / me.shots) : 0}% accuracy\n` +
-          `🔥 ${me.streak}-day streak (best ${me.best_streak})` +
-          (p.rank ? ` · 🌍 #${p.rank} worldwide` : '') +
-          (me.referrals ? ` · 👥 ${me.referrals} recruits` : '') +
+        ? `<b>${t(L, 'your_stats')}</b>\n` +
+          t(L, 'st_line', {
+            w: me.wins,
+            g: me.games,
+            p: Math.round((100 * me.wins) / me.games),
+            a: me.shots ? Math.round((100 * me.hits) / me.shots) : 0,
+          }) +
+          '\n' +
+          t(L, 'st_streak', { s: me.streak, b: me.best_streak }) +
+          (p.rank ? t(L, 'st_rank', { r: p.rank }) : '') +
+          (me.referrals ? t(L, 'st_refs', { n: me.referrals }) : '') +
           '\n\n'
         : '';
-    const world = `🌍 ${p.community.players} captains · ${p.community.battlesToday} battles today\n\n`;
+    const world = t(L, 'world', { p: p.community.players, b: p.community.battlesToday }) + '\n\n';
     await ctx.reply(
-      '⚓ <b>Battleship</b>\n\nSink your friends’ fleets in 1v1 duels, Battle Royale for up to 6, or team duels.\n\n' +
-        mine +
-        world +
-        '• Tap <b>Play</b> to open the game\n• Add me to a group and send /battle\n• Type @' +
-        esc(env.BOT_USERNAME) +
-        ' in any chat to challenge someone',
+      `⚓ <b>${t(L, 'title')}</b>\n\n${t(L, 'start_intro')}\n\n` + mine + world + t(L, 'start_howto', { bot: esc(env.BOT_USERNAME) }),
       {
         parse_mode: 'HTML',
         reply_markup: new InlineKeyboard()
-          .url('⚓ Play', appLink(env))
+          .url(t(L, 'btn_play'), appLink(env))
           .row()
-          .switchInline('⚔️ Challenge a friend', '')
+          .switchInline(t(L, 'btn_challenge'), '')
           .row()
-          .url('👥 Add to a group', `https://t.me/${env.BOT_USERNAME}?startgroup=battle`),
+          .url(t(L, 'btn_add_group'), `https://t.me/${env.BOT_USERNAME}?startgroup=battle`),
       },
     );
   });
@@ -53,24 +52,31 @@ export function makeBot(env: Env): Bot {
   /** Posts a live lobby card in a group and binds it to a fresh room. */
   const openLobby = async (ctx: Context, mode: Mode) => {
     if (!ctx.chat || !ctx.from) return;
+    const L = langCtx(ctx);
     const roomId = newRoomId(mode);
     const link = appLink(env, roomPayload(roomId, ctx.from.id));
-    const msg = await ctx.api.sendMessage(ctx.chat.id, `<b>${MODES[mode].title}</b> · ${MODES[mode].blurb}\n\nTap to join!`, {
+    const m = modeInfo(L, mode);
+    const msg = await ctx.api.sendMessage(ctx.chat.id, `<b>${m.title}</b> · ${m.blurb}\n\n${t(L, 'tap_to_join')}`, {
       parse_mode: 'HTML',
-      reply_markup: new InlineKeyboard().url('⚓ Join battle', link),
+      reply_markup: new InlineKeyboard().url(t(L, 'btn_join'), link),
     });
     const title = 'title' in ctx.chat ? ctx.chat.title : undefined;
     const stub = env.ROOM.get(env.ROOM.idFromName(roomId));
     await stub.fetch('https://room/init', {
       method: 'POST',
-      body: JSON.stringify({ roomId, card: { chatId: ctx.chat.id, messageId: msg.message_id, title, inviter: ctx.from.id } }),
+      body: JSON.stringify({
+        roomId,
+        lang: L,
+        card: { chatId: ctx.chat.id, messageId: msg.message_id, title, inviter: ctx.from.id },
+      }),
     });
   };
 
   const lobby = (mode: Mode) => async (ctx: Context) => {
     if (!ctx.chat || ctx.chat.type === 'private' || !ctx.from) {
-      await ctx.reply('Use this in a group. In private chat, tap Play or challenge a friend.', {
-        reply_markup: new InlineKeyboard().url('⚓ Play', appLink(env)).row().switchInline('⚔️ Challenge a friend', ''),
+      const L = langCtx(ctx);
+      await ctx.reply(t(L, 'use_in_group'), {
+        reply_markup: new InlineKeyboard().url(t(L, 'btn_play'), appLink(env)).row().switchInline(t(L, 'btn_challenge'), ''),
       });
       return;
     }
@@ -78,16 +84,18 @@ export function makeBot(env: Env): Bot {
   };
 
   bot.command('board', async (ctx) => {
-    if (ctx.chat.type === 'private') return ctx.reply('Use /board in a group to post its live scoreboard.');
-    await refreshBoard(env, ctx.chat.id, 'title' in ctx.chat ? ctx.chat.title : undefined, true);
+    const L = langCtx(ctx);
+    if (ctx.chat.type === 'private') return ctx.reply(t(L, 'board_private'));
+    await refreshBoard(env, ctx.chat.id, 'title' in ctx.chat ? ctx.chat.title : undefined, true, L);
   });
 
   // "+30s" on a lobby card: anyone in the chat can buy more time to join.
   bot.callbackQuery(/^ext:([dft][A-Za-z0-9]{8})$/, async (ctx) => {
     const roomId = ctx.match[1];
-    const res = await env.ROOM.get(env.ROOM.idFromName(roomId)).fetch('https://room/extend', { method: 'POST' });
+    const L = langCtx(ctx);
+    const res = await env.ROOM.get(env.ROOM.idFromName(roomId)).fetch(`https://room/extend?lang=${L}`, { method: 'POST' });
     const r = (await res.json()) as { secs?: number; error?: string };
-    await ctx.answerCallbackQuery({ text: r.error ?? `⏱ +30s! Starts in ${r.secs}s` });
+    await ctx.answerCallbackQuery({ text: r.error ?? t(L, 'ext_ok', { s: r.secs ?? 0 }) });
   });
 
   // Scoreboard buttons: start a new lobby right in the group.
@@ -101,35 +109,31 @@ export function makeBot(env: Env): Bot {
   bot.command('teams', lobby('teams'));
 
   bot.command('top', async (ctx) => {
+    const L = langCtx(ctx);
     const group = ctx.chat.type !== 'private';
     const rows = group ? await topInGroup(env.DB, ctx.chat.id) : await topPlayers(env.DB, 10);
     const medals = ['🥇', '🥈', '🥉'];
     const lines = rows.map(
-      (r, i) => `${medals[i] ?? `${i + 1}.`} ${esc(String(r.name))} · ${r.wins} wins / ${r.games} games`,
+      (r, i) => `${medals[i] ?? `${i + 1}.`} ${t(L, 'lb_row', { name: esc(String(r.name)), w: Number(r.wins), g: Number(r.games) })}`,
     );
     await ctx.reply(
-      `🏆 <b>${group ? 'Group' : 'Global'} leaderboard</b>\n\n${lines.join('\n') || 'No games yet. Start one with /battle!'}`,
+      `🏆 <b>${t(L, group ? 'lb_group' : 'lb_global')}</b>\n\n${lines.join('\n') || t(L, 'lb_empty')}`,
       { parse_mode: 'HTML' },
     );
   });
 
-  bot.command('help', (ctx) =>
-    ctx.reply(
-      '/battle — Battle Royale lobby (3–6)\n/duel — 1v1 lobby\n/teams — team duel lobby (2v2 / 3v3)\n/top — leaderboard\n/board — live group scoreboard\n\nOr type @' +
-        env.BOT_USERNAME +
-        ' in any chat to send a challenge.',
-    ),
-  );
+  bot.command('help', (ctx) => ctx.reply(t(langCtx(ctx), 'help', { bot: env.BOT_USERNAME })));
 
   bot.on('inline_query', async (ctx) => {
     const q = ctx.inlineQuery.query.trim();
+    const L = langCtx(ctx);
     const results: InlineQueryResultArticle[] = [];
 
     const room = /^room:([dft][A-Za-z0-9]{8})$/.exec(q)?.[1];
     const brag = /^brag:(\d+):(\d+):([01])$/.exec(q);
-    if (room) results.push(challengeArticle(env, room, ctx.from));
-    else if (brag) results.push(bragArticle(env, newRoomId('duel'), ctx.from, +brag[1], +brag[2], brag[3] === '1'));
-    else for (const mode of ['duel', 'ffa', 'teams'] as Mode[]) results.push(challengeArticle(env, newRoomId(mode), ctx.from));
+    if (room) results.push(challengeArticle(env, room, ctx.from, L));
+    else if (brag) results.push(bragArticle(env, newRoomId('duel'), ctx.from, +brag[1], +brag[2], brag[3] === '1', L));
+    else for (const mode of ['duel', 'ffa', 'teams'] as Mode[]) results.push(challengeArticle(env, newRoomId(mode), ctx.from, L));
     await ctx.answerInlineQuery(results, { cache_time: 0, is_personal: true });
   });
 
@@ -140,7 +144,7 @@ export function makeBot(env: Env): Bot {
     if (!roomId || !r.inline_message_id) return;
     await env.ROOM.get(env.ROOM.idFromName(roomId)).fetch('https://room/inline', {
       method: 'POST',
-      body: JSON.stringify({ roomId, inlineMessageId: r.inline_message_id, from: r.from.id }),
+      body: JSON.stringify({ roomId, inlineMessageId: r.inline_message_id, from: r.from.id, lang: r.from.language_code }),
     });
   });
 
@@ -154,58 +158,64 @@ export async function setupBot(env: Env, origin: string): Promise<unknown> {
     secret_token: env.WEBHOOK_SECRET,
     allowed_updates: ['message', 'inline_query', 'chosen_inline_result', 'callback_query'],
   });
-  await bot.api.setMyCommands([
-    { command: 'battle', description: 'Battle Royale lobby (3–6 players)' },
-    { command: 'duel', description: '1v1 lobby' },
-    { command: 'teams', description: 'Team duel lobby (2v2 / 3v3)' },
-    { command: 'top', description: 'Leaderboard' },
-    { command: 'board', description: 'Post the live group scoreboard' },
-    { command: 'help', description: 'How to play' },
-  ]);
+  for (const L of LANGS) {
+    const language_code = L === 'en' ? undefined : L;
+    await bot.api.setMyCommands(
+      (['battle', 'duel', 'teams', 'top', 'board', 'help'] as const).map((c) => ({ command: c, description: t(L, `cmd_${c}`) })),
+      language_code ? { language_code } : {},
+    );
+    await bot.api.setMyShortDescription(t(L, 'short_desc'), language_code ? { language_code } : {});
+  }
   // "Play" button next to the message box in private chat.
   await bot.api.setChatMenuButton({ menu_button: { type: 'web_app', text: 'Play', web_app: { url: origin } } });
-  await bot.api.setMyShortDescription('Multiplayer Battleship: duels, Battle Royale and team duels with friends.');
   return bot.api.getWebhookInfo();
 }
 
 interface From {
   id: number;
   first_name: string;
+  language_code?: string;
 }
 
 const modeOf = (roomId: string): Mode => (roomId[0] === 'd' ? 'duel' : roomId[0] === 'f' ? 'ffa' : 'teams');
 
 /** Invite card that drops the receiver straight into the room. Used by inline mode and in-app sharing. */
-export function challengeArticle(env: Env, roomId: string, from: From): InlineQueryResultArticle {
-  const m = MODES[modeOf(roomId)];
+export function challengeArticle(env: Env, roomId: string, from: From, L: Lang = langOf(from.language_code)): InlineQueryResultArticle {
+  const m = modeInfo(L, modeOf(roomId));
   return {
     type: 'article',
     id: roomId,
     title: m.title,
     description: m.blurb,
     input_message_content: {
-      message_text: `⚓ <b>${esc(from.first_name)}</b> challenges you to <b>Battleship</b>!\n${m.title} · ${m.blurb}`,
+      message_text: `${t(L, 'challenge_text', { name: esc(from.first_name) })}\n${m.title} · ${m.blurb}`,
       parse_mode: 'HTML',
     },
     reply_markup: new InlineKeyboard().url(
-      modeOf(roomId) === 'duel' ? '⚔️ Accept challenge' : '⚓ Join battle',
+      modeOf(roomId) === 'duel' ? t(L, 'btn_accept') : t(L, 'btn_join'),
       appLink(env, roomPayload(roomId, from.id)),
     ),
   };
 }
 
 /** Result card: bragging rights plus a fresh room the sender waits in. */
-export function bragArticle(env: Env, roomId: string, from: From, shots: number, hits: number, won: boolean): InlineQueryResultArticle {
+export function bragArticle(
+  env: Env,
+  roomId: string,
+  from: From,
+  shots: number,
+  hits: number,
+  won: boolean,
+  L: Lang = langOf(from.language_code),
+): InlineQueryResultArticle {
   const acc = shots ? Math.round((100 * hits) / shots) : 0;
-  const head = won
-    ? `🏆 I just won a Battleship match with ${acc}% accuracy!`
-    : `💥 I landed ${hits} hits in ${shots} shots at Battleship.`;
+  const head = won ? t(L, 'brag_win', { a: acc }) : t(L, 'brag_hits', { h: hits, s: shots });
   return {
     type: 'article',
     id: `brag-${roomId}`,
-    title: 'Share your result',
+    title: t(L, 'share_title'),
     description: head,
-    input_message_content: { message_text: `${head}\nThink you can beat me? 😏`, parse_mode: 'HTML' },
-    reply_markup: new InlineKeyboard().url('⚔️ Challenge me', appLink(env, roomPayload(roomId, from.id))),
+    input_message_content: { message_text: `${head}\n${t(L, 'brag_tail')}`, parse_mode: 'HTML' },
+    reply_markup: new InlineKeyboard().url(t(L, 'btn_challenge_me'), appLink(env, roomPayload(roomId, from.id))),
   };
 }

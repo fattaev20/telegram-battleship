@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'preact/hooks';
 import { type Mode, newRoomId } from './game';
 import { getJson } from './tg';
+import { LANGS, LANG_LABEL } from './game';
+import { T, lang, setLang } from './lang';
 
 interface Stats {
   games: number;
@@ -25,24 +27,24 @@ function StatsCard({ p }: { p: Profile }) {
   if (!me || me.games === 0) {
     return (
       <section class="card center">
-        <b>Welcome aboard, captain!</b>
-        <p class="muted">Win your first battle to get on the leaderboard.</p>
+        <b>{T('welcome')}</b>
+        <p class="muted">{T('first_win')}</p>
       </section>
     );
   }
   const tiles: Array<[string, string | number, string]> = [
-    ['🏆', me.wins, 'wins'],
-    ['⚔️', me.games, 'battles'],
-    ['📈', `${pct(me.wins, me.games)}%`, 'win rate'],
-    ['🎯', `${pct(me.hits, me.shots)}%`, 'accuracy'],
-    ['🔥', me.streak, `day streak · best ${me.best_streak}`],
-    ['🌍', p.rank ? `#${p.rank}` : '–', 'world rank'],
+    ['🏆', me.wins, T('t_wins')],
+    ['⚔️', me.games, T('t_battles')],
+    ['📈', `${pct(me.wins, me.games)}%`, T('t_win_rate')],
+    ['🎯', `${pct(me.hits, me.shots)}%`, T('t_accuracy')],
+    ['🔥', me.streak, T('t_streak', { n: me.best_streak })],
+    ['🌍', p.rank ? `#${p.rank}` : '–', T('t_rank')],
   ];
   return (
     <section class="card">
       <div class="row between">
-        <b>Your stats</b>
-        {me.referrals > 0 && <span class="muted">👥 {me.referrals} recruited</span>}
+        <b>{T('your_stats')}</b>
+        {me.referrals > 0 && <span class="muted">{T('recruited', { n: me.referrals })}</span>}
       </div>
       <div class="tiles">
         {tiles.map(([icon, value, label]) => (
@@ -85,40 +87,50 @@ export function Home({ open, onTop }: Props) {
     <div class="screen">
       <header class="hero">
         <div class="logo">⚓</div>
-        <h1>Battleship</h1>
+        <h1>{T('title')}</h1>
         {profile && (
           <p class="muted">
-            🌍 {profile.community.players} captains · {profile.community.activeToday} active today ·{' '}
-            {profile.community.battlesToday} battles today
+            {T('community', {
+              p: profile.community.players,
+              a: profile.community.activeToday,
+              b: profile.community.battlesToday,
+            })}
           </p>
         )}
       </header>
       <div class="stack">
         {profile && <StatsCard p={profile} />}
         <button class="btn primary big wide" disabled={busy} onClick={quick}>
-          ⚡ Quick match
+          {T('quick')}
         </button>
         <button class="btn big wide" onClick={() => create('duel')}>
-          ⚔️ Duel a friend
-          <small>1v1 · 10×10</small>
+          {T('duel_friend')}
+          <small>{T('duel_sub')}</small>
         </button>
         <button class="btn big wide" onClick={() => create('ffa')}>
-          💥 Battle Royale
-          <small>3–6 players · one shot hits everyone</small>
+          {T('mode_ffa')}
+          <small>{T('ffa_sub')}</small>
         </button>
         <button class="btn big wide" onClick={() => create('teams')}>
-          🤝 Team duel
-          <small>2v2 or 3v3 · one fleet per team</small>
+          {T('mode_teams')}
+          <small>{T('teams_sub')}</small>
         </button>
         <div class="row">
           <button class="btn wide" onClick={() => open(newRoomId('duel'), { practice: true })}>
-            🤖 Practice
+            {T('practice')}
           </button>
           <button class="btn wide" onClick={onTop}>
-            🏆 Leaderboard
+            {T('leaderboard')}
           </button>
         </div>
-        <p class="muted center-text">Tip: add the bot to a group and send /battle</p>
+        <p class="muted center-text">{T('tip')}</p>
+        <div class="row center-row">
+          {LANGS.map((l) => (
+            <button key={l} class={`btn small ${l === lang ? 'primary' : ''}`} onClick={() => l !== lang && setLang(l)}>
+              {LANG_LABEL[l]}
+            </button>
+          ))}
+        </div>
       </div>
     </div>
   );
@@ -138,17 +150,17 @@ export function Top({ onBack }: { onBack: () => void }) {
     <div class="screen">
       <header class="bar">
         <button class="link" onClick={onBack}>
-          ← Home
+          {T('home')}
         </button>
-        <b>🏆 Leaderboard</b>
+        <b>{T('leaderboard')}</b>
         <span />
       </header>
       <div class="tabs">
         <button class={`tab ${tab === 'players' ? 'active' : ''}`} onClick={() => setTab('players')}>
-          Players
+          {T('tab_players')}
         </button>
         <button class={`tab ${tab === 'groups' ? 'active' : ''}`} onClick={() => setTab('groups')}>
-          Groups
+          {T('tab_groups')}
         </button>
       </div>
       <section class="card">
@@ -161,7 +173,7 @@ export function Top({ onBack }: { onBack: () => void }) {
                 <span>
                   {medals[i] ?? `${i + 1}.`} {'name' in r ? r.name : r.title}
                 </span>
-                <span class="muted">{'wins' in r ? `${r.wins} wins` : `${r.games} battles`}</span>
+                <span class="muted">{'wins' in r ? T('n_wins', { n: r.wins }) : T('n_battles', { n: r.games })}</span>
               </li>
             ))}
           </ul>

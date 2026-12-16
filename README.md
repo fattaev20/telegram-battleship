@@ -6,7 +6,7 @@ Multiplayer Battleship as a Telegram Mini App, built to spread through chats. Ru
 | Mode | Players | Board | Turns |
 |---|---|---|---|
 | ⚔️ Duel | 2 | 10×10, ships 5-4-3-3-2 | Alternate; a hit shoots again (30 s) |
-| 💥 Battle Royale | 3–6 | Own 10×10 map each, 3 ships (3-2-2) | Turns on one shared target grid: a shot hits that cell on every opponent's map. A hit shoots again; last fleet afloat wins |
+| 💥 Battle Royale | 3–6 | One map split into a 6×6 zone per player, 3 ships (3-2-2) each | Turns: fire at any enemy zone; a hit shoots again; last fleet afloat wins |
 | 🤝 Team duel | 2v2 / 3v3 | 10×10, one fleet per team | Like a duel; teammates take turns, a hit shoots again |
 
 Ships can't touch (not even diagonally). Bots fill empty seats; quick match falls back to a bot after 10 s. Three idle turns forfeit.
@@ -14,6 +14,7 @@ Ships can't touch (not even diagonally). Bots fill empty seats; quick match fall
 ## Viral loops
 - **Invite links open straight into the room**: `t.me/<bot>/<app>?startapp=<room>_<inviterId>`; the inviter gets referral credit for new players.
 - **In-app sharing** keeps the game open (`WebApp.shareMessage` with prepared inline messages; falls back to the share sheet).
+- **Languages**: English, Russian, Uzbek. Picked from the Telegram language, switchable on the home screen.
 - **Inline mode**: type `@<bot>` in any chat to send a duel / Battle Royale / team duel challenge.
 - **Group lobbies**: `/battle`, `/duel`, `/teams` post a live card ("3/6 joined", countdown, ⏱ +30s button) that turns into results + a Rematch button. Group games wait 60 s for players (extendable), then fill empty seats with bots.
 - **Group scoreboard**: a pinned message per group (`/board`) with live battles and the group leaderboard, updated automatically.

@@ -4,9 +4,9 @@
 //  - duel:  classic 1v1. One shot per turn; a hit shoots again, a miss passes the turn.
 //  - teams: "team duel". Same as a duel, but each side is a team sharing one fleet
 //           (stored on the team captain) and teammates take turns firing.
-//  - ffa:   "Battle Royale". Everyone has their own board, but all players shoot at one
-//           shared target grid: a shot at a cell hits that cell on every opponent's board.
-//           Players take turns; a hit on anyone shoots again. Last fleet afloat wins.
+//  - ffa:   "Battle Royale" (territories). One map split into a zone per player; your
+//           3 ships live in your own zone. Take turns firing at any opponent's zone;
+//           a hit shoots again, a miss passes the turn. Last fleet afloat wins.
 
 export type Mode = 'duel' | 'ffa' | 'teams';
 export type Mark = 'miss' | 'hit' | 'sunk';
@@ -46,7 +46,7 @@ export interface Player {
   name: string;
   team: number;
   bot: boolean;
-  /** Duel: own fleet. Teams: only the captain holds the team fleet. Royale: own fleet on the shared ocean. */
+  /** Duel: own fleet. Teams: only the captain holds the team fleet. Royale: own fleet in own zone. */
   ships: Ship[] | null;
   ready: boolean;
   /** Shots received on this player's board (duel/teams captain). */
@@ -76,14 +76,6 @@ export interface ShotEvent extends Shot {
   at?: number;
 }
 
-/** Battle Royale shared target grid. */
-export interface Ocean {
-  /** Best result at each fired cell: miss, hit (someone was hit) or sunk. */
-  marks: Record<string, Mark>;
-  /** Players hit at each fired cell. */
-  owners: Record<string, string[]>;
-}
-
 export interface Rematch {
   by: string;
   yes: string[];
@@ -104,7 +96,6 @@ export interface Game {
   deadline: number;
   winnerTeam: number | null;
   events: ShotEvent[];
-  ocean?: Ocean | null;
   rematch?: Rematch | null;
 }
 
@@ -131,7 +122,7 @@ const CLASSIC_FLEET = [5, 4, 3, 3, 2];
 export function configFor(mode: Mode): Config {
   if (mode === 'duel') return { size: 10, fleet: CLASSIC_FLEET, noTouch: true, turnMs: 30_000, minPlayers: 2, maxPlayers: 2 };
   if (mode === 'teams') return { size: 10, fleet: CLASSIC_FLEET, noTouch: true, turnMs: 20_000, minPlayers: 4, maxPlayers: 6 };
-  return { size: 10, fleet: [3, 2, 2], noTouch: true, turnMs: 10_000, minPlayers: 3, maxPlayers: 6 };
+  return { size: 6, fleet: [3, 2, 2], noTouch: true, turnMs: 15_000, minPlayers: 3, maxPlayers: 6 };
 }
 
 export const key = (x: number, y: number) => `${x},${y}`;
@@ -213,7 +204,6 @@ export function createGame(mode: Mode): Game {
     deadline: 0,
     winnerTeam: null,
     events: [],
-    ocean: null,
     rematch: null,
   };
 }
@@ -280,8 +270,8 @@ export function extendLobby(g: Game, now: number): string | null {
 }
 
 /** Leaving before shots are fired never counts as a loss. */
-export function removePlayer(g: Game, id: string): void {
-  if (g.phase !== 'lobby') return;
+export function removePlayer(g: Game, id: string, now = 0): void {
+  if (g.phase !== 'lobby' && g.phase !== 'placing') return;
   g.players = g.players.filter((p) => p.id !== id);
   g.players.forEach((p, i) => (p.team = teamFor(g, i)));
   if (g.mode === 'teams') {
@@ -293,6 +283,13 @@ export function removePlayer(g: Game, id: string): void {
     for (const p of g.players) if (p.bot) markBotReady(g, p);
   }
   if (g.host === id) g.host = g.players.find((p) => !p.bot)?.id ?? null;
+  // Someone left while ships were being placed and the battle can't go on: back to the lobby.
+  if (g.phase === 'placing') {
+    if (canStart({ ...g, phase: 'lobby' }) !== null) {
+      g.phase = 'lobby';
+      g.deadline = hasJoinTimer(g) && g.players.some((p) => !p.bot) ? now + LOBBY_MS : 0;
+    } else advance(g, now);
+  }
 }
 
 // ---------- teams ----------
@@ -379,10 +376,7 @@ export function advance(g: Game, now: number, rng: Rng = Math.random): void {
 function beginBattle(g: Game, now: number, rng: Rng): void {
   g.phase = 'playing';
   g.events = [];
-  if (g.mode === 'ffa') {
-    g.ocean = { marks: {}, owners: {} };
-    g.turn = g.players[Math.floor(rng() * g.players.length)].id;
-  } else if (g.mode === 'teams') {
+  if (g.mode === 'teams') {
     g.nextShooter = { 0: 0, 1: 0 };
     const team = rng() < 0.5 ? 0 : 1;
     g.turn = teamMembers(g, team)[0].id;
@@ -425,8 +419,9 @@ function nextOnTeam(g: Game, team: number): string {
 
 function fireTurn(g: Game, by: Player, shot: Shot, now: number): string | null {
   if (g.turn !== by.id) return 'Not your turn';
-  const target = targetsOf(g, by).find((t) => t.id === shot.target) ?? targetsOf(g, by)[0];
-  if (!target) return 'Nothing to shoot at';
+  const targets = targetsOf(g, by);
+  const target = shot.target && g.mode !== 'teams' ? targets.find((t) => t.id === shot.target) : targets[0];
+  if (!target) return shot.target ? "You can't shoot there" : 'Nothing to shoot at';
   if (!inBounds(g, shot)) return 'Off the board';
   const k = key(shot.x, shot.y);
   if (target.marks[k]) return 'Already shot there';
@@ -458,7 +453,8 @@ function fireTurn(g: Game, by: Player, shot: Shot, now: number): string | null {
   checkWinner(g, now);
   if (g.phase === 'playing') {
     if (ev.result === 'miss') {
-      g.turn = g.mode === 'teams' ? nextOnTeam(g, 1 - by.team) : targetsOf(g, by)[0].id;
+      g.turn =
+        g.mode === 'teams' ? nextOnTeam(g, 1 - by.team) : g.mode === 'ffa' ? nextAlive(g, by) : targetsOf(g, by)[0].id;
     }
     g.deadline = now + g.cfg.turnMs;
   }
@@ -479,62 +475,6 @@ function nextAlive(g: Game, from: Player): string {
     if (p.alive) return p.id;
   }
   return from.id;
-}
-
-/** Living opponents of `by` not yet shot at cell `k`. */
-export function openTargets(g: Game, by: { id: string }, k: string): Player[] {
-  return g.players.filter((t) => t.id !== by.id && t.alive && !t.marks[k]);
-}
-
-/** One shot at the shared grid lands on every living opponent's board. */
-function fireOcean(g: Game, by: Player, shot: Shot, now: number): string | null {
-  if (g.turn !== by.id) return 'Not your turn';
-  if (!inBounds(g, shot)) return 'Off the board';
-  const o = g.ocean!;
-  const k = key(shot.x, shot.y);
-  // A cell stays open while some living opponent hasn't been shot there yet
-  // (e.g. it was fired by that opponent, whose own board it doesn't touch).
-  const targets = openTargets(g, by, k);
-  if (!targets.length) return 'Already shot there';
-  by.idle = 0;
-  by.shots++;
-  const evs: ShotEvent[] = [];
-  for (const t of targets) {
-    const ship = t.ships!.find((s) => shipCells(s).some(([x, y]) => x === shot.x && y === shot.y));
-    if (!ship) {
-      t.marks[k] = 'miss';
-      continue;
-    }
-    t.marks[k] = 'hit';
-    const cells = shipCells(ship);
-    let result: Mark = 'hit';
-    let eliminated = false;
-    if (cells.every(([x, y]) => t.marks[key(x, y)])) {
-      for (const [x, y] of cells) {
-        t.marks[key(x, y)] = 'sunk';
-        o.marks[key(x, y)] = 'sunk';
-      }
-      result = 'sunk';
-      eliminated = t.ships!.every((s) => shipCells(s).every(([x, y]) => t.marks[key(x, y)] === 'sunk'));
-      if (eliminated) {
-        t.alive = false;
-        t.outAt = now;
-        by.kills++;
-      }
-    }
-    evs.push({ target: t.id, x: shot.x, y: shot.y, by: by.id, result, eliminated, at: now });
-  }
-  if (evs.length) by.hits++;
-  if (evs.length && o.marks[k] !== 'sunk') o.marks[k] = 'hit';
-  if (!o.marks[k]) o.marks[k] = 'miss';
-  o.owners[k] = [...(o.owners[k] ?? []), ...evs.map((e) => e.target)];
-  g.events = evs.length ? evs : [{ target: '', x: shot.x, y: shot.y, by: by.id, result: 'miss', eliminated: false, at: now }];
-  checkWinner(g, now);
-  if (g.phase === 'playing') {
-    if (!evs.length) g.turn = nextAlive(g, by);
-    g.deadline = now + g.cfg.turnMs;
-  }
-  return null;
 }
 
 /** Ship cells of this player not yet hit. */
@@ -576,8 +516,7 @@ export function fire(g: Game, byId: string, shot: Shot, now: number): string | n
   return fireAny(g, by, shot, now);
 }
 
-const fireAny = (g: Game, by: Player, shot: Shot, now: number) =>
-  g.mode === 'ffa' ? fireOcean(g, by, shot, now) : fireTurn(g, by, shot, now);
+const fireAny = fireTurn;
 
 /**
  * Runs everything that happens by itself as time passes: join and placement timers,
@@ -661,10 +600,12 @@ export function nextWake(g: Game, now: number): number | null {
 // ---------- AI ----------
 
 export function aiPickShot(g: Game, me: Player, rng: Rng, dumb = false): Shot | null {
-  if (g.mode === 'ffa') return aiOcean(g, me, rng, dumb);
   const targets = targetsOf(g, me);
   if (!targets.length) return null;
-  const t = targets[Math.floor(rng() * targets.length)];
+  // Go after a wounded fleet when there is one.
+  const wounded = dumb ? [] : targets.filter((q) => Object.values(q.marks).includes('hit'));
+  const pickFrom = wounded.length ? wounded : targets;
+  const t = pickFrom[Math.floor(rng() * pickFrom.length)];
   const free = (x: number, y: number) => x >= 0 && y >= 0 && x < g.cfg.size && y < g.cfg.size && !t.marks[key(x, y)];
 
   if (!dumb) {
@@ -703,28 +644,6 @@ function huntAround(hits: Array<[number, number]>, free: (x: number, y: number) 
     for (const [dx, dy] of dirs) if (free(x + dx, y + dy)) cands.push([x + dx, y + dy]);
   }
   return cands;
-}
-
-function aiOcean(g: Game, me: Player, rng: Rng, dumb: boolean): Shot | null {
-  const o = g.ocean!;
-  const free = (x: number, y: number) =>
-    x >= 0 && y >= 0 && x < g.cfg.size && y < g.cfg.size && openTargets(g, me, key(x, y)).length > 0;
-  if (!dumb) {
-    // Finish wounded ships first.
-    const hits = Object.entries(o.marks)
-      .filter(([, m]) => m === 'hit')
-      .map(([k]) => unkey(k));
-    const near = huntAround(hits, free);
-    if (near.length && rng() < 0.85) {
-      const [x, y] = near[Math.floor(rng() * near.length)];
-      return { target: '', x, y };
-    }
-  }
-  const pool: Array<[number, number]> = [];
-  for (let x = 0; x < g.cfg.size; x++) for (let y = 0; y < g.cfg.size; y++) if (free(x, y)) pool.push([x, y]);
-  if (!pool.length) return null;
-  const [x, y] = pool[Math.floor(rng() * pool.length)];
-  return { target: '', x, y };
 }
 
 // ---------- rematch ----------

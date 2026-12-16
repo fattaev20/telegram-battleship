@@ -1,3 +1,4 @@
+import { type Lang, modeName, t } from '@battleship/shared';
 import { topInGroup } from './db';
 import type { Env } from './env';
 import { esc, tg } from './tg';
@@ -17,7 +18,7 @@ export async function setLive(db: D1Database, chatId: number, room: string, summ
     .run();
 }
 
-async function boardText(db: D1Database, chatId: number, title?: string): Promise<string> {
+async function boardText(db: D1Database, chatId: number, title: string | undefined, L: Lang): Promise<string> {
   // Forget games that went quiet (abandoned lobbies etc.).
   await db.prepare('DELETE FROM live_games WHERE updated < unixepoch() - 1800').run();
   const live = await db
@@ -28,33 +29,33 @@ async function boardText(db: D1Database, chatId: number, title?: string): Promis
   const medals = ['🥇', '🥈', '🥉'];
   const liveText = live.results.length
     ? live.results.map((r) => r.summary).join('\n')
-    : '<i>No battles right now. Start one below!</i>';
+    : t(L, 'board_none');
   const topText = top.length
-    ? top.map((r, i) => `${medals[i] ?? `${i + 1}.`} ${esc(r.name)} · ${r.wins} wins / ${r.games} games`).join('\n')
-    : '<i>No finished battles yet.</i>';
-  return `📊 <b>${esc(title ?? 'Group')} · Ship Arena</b>\n\n<b>🔴 Live now</b>\n${liveText}\n\n<b>🏆 Leaderboard</b>\n${topText}`;
+    ? top.map((r, i) => `${medals[i] ?? `${i + 1}.`} ${t(L, 'lb_row', { name: esc(r.name), w: r.wins, g: r.games })}`).join('\n')
+    : t(L, 'board_nofinished');
+  return `📊 <b>${esc(title ?? t(L, 'group'))} · Ship Arena</b>\n\n<b>${t(L, 'board_live')}</b>\n${liveText}\n\n<b>${t(L, 'board_lb')}</b>\n${topText}`;
 }
 
-const boardButtons = {
+const boardButtons = (L: Lang) => ({
   inline_keyboard: [
     [
-      { text: '💥 Battle Royale', callback_data: 'new:ffa' },
-      { text: '⚔️ Duel', callback_data: 'new:duel' },
-      { text: '🤝 Teams', callback_data: 'new:teams' },
+      { text: modeName(L, 'ffa'), callback_data: 'new:ffa' },
+      { text: modeName(L, 'duel'), callback_data: 'new:duel' },
+      { text: modeName(L, 'teams'), callback_data: 'new:teams' },
     ],
   ],
-};
+});
 
 /**
  * Keeps the group's pinned scoreboard message up to date.
  * With `repost`, always sends a fresh board (and pins it); otherwise edits the existing one, creating it if missing.
  */
-export async function refreshBoard(env: Env, chatId: number, title?: string, repost = false): Promise<void> {
+export async function refreshBoard(env: Env, chatId: number, title?: string, repost = false, L: Lang = 'en'): Promise<void> {
   const row = await env.DB.prepare('SELECT board_msg FROM groups WHERE chat_id = ?1')
     .bind(chatId)
     .first<{ board_msg: number | null }>();
-  const text = await boardText(env.DB, chatId, title);
-  const body = { chat_id: chatId, text, parse_mode: 'HTML', reply_markup: boardButtons, link_preview_options: { is_disabled: true } };
+  const text = await boardText(env.DB, chatId, title, L);
+  const body = { chat_id: chatId, text, parse_mode: 'HTML', reply_markup: boardButtons(L), link_preview_options: { is_disabled: true } };
   if (row?.board_msg && !repost) {
     const res = await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/editMessageText`, {
       method: 'POST',

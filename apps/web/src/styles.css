@@ -476,3 +476,14 @@ h2 {
 .team-red {
   color: #ff6b6b;
 }
+
+/* Battle Royale territories */
+.zones { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.zone { border: 2px solid var(--c); border-radius: 12px; padding: 6px; background: var(--card, rgba(127,127,127,.08)); }
+.zone.turn { box-shadow: 0 0 0 3px var(--c); }
+.zone.out { opacity: .45; }
+.zone.mine { border-style: dashed; }
+.zone-head { display: flex; align-items: center; gap: 6px; font-size: 13px; margin-bottom: 4px; }
+.zone-head b { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.center-row { justify-content: center; gap: 8px; }
