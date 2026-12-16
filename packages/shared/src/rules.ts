@@ -244,9 +244,9 @@ export function addBot(g: Game, rng: Rng = Math.random): string | null {
 
 export const hasJoinTimer = (g: Game) => g.mode !== 'duel';
 
-/** Starts the join countdown for group lobbies once the first player is in. */
-export function armLobby(g: Game, now: number): void {
-  if (g.phase === 'lobby' && hasJoinTimer(g) && !g.deadline && g.players.length) g.deadline = now + LOBBY_MS;
+/** Starts the join countdown for group lobbies once the first player is in (or right away for chat lobby cards). */
+export function armLobby(g: Game, now: number, force = false): void {
+  if (g.phase === 'lobby' && hasJoinTimer(g) && !g.deadline && (force || g.players.length)) g.deadline = now + LOBBY_MS;
 }
 
 export function extendLobby(g: Game, now: number): string | null {

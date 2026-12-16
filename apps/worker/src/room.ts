@@ -9,6 +9,7 @@ import {
   armLobby,
   extendLobby,
   hasJoinTimer,
+  LOBBY_MS,
   botTurn,
   type ClientMsg,
   createGame,
@@ -49,6 +50,8 @@ interface Meta {
   /** Phase at the last commit, to detect transitions. */
   phase?: string;
   boardAt?: number;
+  /** Chat lobby whose join time ran out with nobody in it. */
+  expired?: boolean;
   recorded?: boolean;
 }
 
@@ -58,6 +61,15 @@ interface Attachment {
 }
 
 const BOT_DELAY_MS = 900;
+/** How often chat cards refresh their countdown (Telegram allows ~20 edits/min per group). */
+const CARD_TICK_MS = 10_000;
+
+function countdown(ms: number, total: number): string {
+  const secs = Math.max(0, Math.round(ms / 1000));
+  const filled = Math.max(0, Math.min(10, Math.round((10 * ms) / total)));
+  const clock = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
+  return `${'▰'.repeat(filled)}${'▱'.repeat(10 - filled)} ${clock}`;
+}
 
 /** One Durable Object per match/lobby. Holds the authoritative game and every player's WebSocket. */
 export class Room extends DurableObject<Env> {
@@ -120,6 +132,11 @@ export class Room extends DurableObject<Env> {
     this.ctx.acceptWebSocket(server, [id]);
     server.serializeAttachment({ id, name } satisfies Attachment);
 
+    if (this.meta.expired && g.phase === 'lobby') {
+      // Someone tapped an expired card: reopen the lobby with a fresh countdown.
+      this.meta.expired = false;
+      g.deadline = 0;
+    }
     const err = addPlayer(g, id, name);
     if (err) this.send(server, { t: 'error', msg: `${err}. You are watching.` });
     await this.commit(true);
@@ -232,9 +249,12 @@ export class Room extends DurableObject<Env> {
     const due = now >= g.deadline - 250;
     let card = false;
     if (g.phase === 'lobby') {
-      if (!g.deadline) return;
-      if (due) timeout(g, now);
-      else card = true; // refresh the countdown on chat cards
+      if (!g.deadline || this.meta.expired) return;
+      if (due) {
+        timeout(g, now);
+        if (g.phase === 'lobby' && !g.players.some((p) => !p.bot)) this.meta.expired = true;
+      }
+      card = true; // refresh the countdown on chat cards
     } else if (g.phase === 'placing') {
       if (due) timeout(g, now);
     } else if (g.phase === 'playing') {
@@ -247,7 +267,7 @@ export class Room extends DurableObject<Env> {
   private async commit(cardChanged: boolean): Promise<void> {
     const g = this.game!;
     const now = Date.now();
-    armLobby(g, now);
+    armLobby(g, now, !!this.meta.card && !this.meta.expired);
     if (shouldAutoStart(g)) start(g, now);
     advance(g, now);
     const prevPhase = this.meta.phase ?? 'lobby';
@@ -295,9 +315,9 @@ export class Room extends DurableObject<Env> {
       await this.ctx.storage.setAlarm(g.rematch.deadline);
       return;
     }
-    if (g.phase === 'lobby' && g.deadline) {
+    if (g.phase === 'lobby' && g.deadline && !this.meta.expired) {
       const hasCards = !!this.meta.card || !!this.meta.inline?.length;
-      await this.ctx.storage.setAlarm(hasCards ? Math.min(g.deadline, Date.now() + 15_000) : g.deadline);
+      await this.ctx.storage.setAlarm(hasCards ? Math.min(g.deadline, Date.now() + CARD_TICK_MS) : g.deadline);
       return;
     }
     if (g.phase !== 'playing') {
@@ -438,7 +458,13 @@ export class Room extends DurableObject<Env> {
     if (g.phase === 'lobby') {
       const open = g.cfg.maxPlayers - g.players.length;
       status = `${g.players.length}/${g.cfg.maxPlayers} in · ${open} seat${open === 1 ? '' : 's'} left`;
-      if (hasJoinTimer(g) && g.deadline) status += `\n⏱ Starts in ~${Math.max(0, Math.round((g.deadline - Date.now()) / 1000))}s`;
+      if (this.meta.expired) {
+        status = 'Nobody joined in time ⌛\nTap Join to reopen it.';
+      } else if (hasJoinTimer(g) && g.deadline) {
+        const left = g.deadline - Date.now();
+        status += `\n⏱ Starts in ${countdown(left, Math.max(LOBBY_MS, left))}`;
+        if (g.players.length < g.cfg.minPlayers) status += `\n🤖 Empty seats get bots at 0:00`;
+      }
       button = '⚓ Join battle';
     } else if (g.phase === 'placing') {
       status = 'Placing ships ⏱';
@@ -457,7 +483,7 @@ export class Room extends DurableObject<Env> {
         inline_keyboard: [
           [
             { text: button, url: this.joinLink() },
-            ...(g.phase === 'lobby' && hasJoinTimer(g) && g.deadline ? [{ text: '⏱ +30s', callback_data: `ext:${this.meta.roomId}` }] : []),
+            ...(g.phase === 'lobby' && hasJoinTimer(g) && g.deadline && !this.meta.expired ? [{ text: '⏱ +30s', callback_data: `ext:${this.meta.roomId}` }] : []),
           ],
         ],
       },
