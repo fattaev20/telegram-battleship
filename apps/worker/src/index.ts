@@ -3,7 +3,7 @@ import { langOf, modeFromRoomId } from '@battleship/shared';
 import { displayName, verifyInitData } from './auth';
 import { bragArticle, challengeArticle, inviteArticle, makeBot, setupBot } from './bot';
 import { tg } from './tg';
-import { ensureUser, getProfile, getSkin, setSkin, topGroups, topPlayers } from './db';
+import { ensureUser, getProfile, getSkin, getStory, saveStory, setSkin, topGroups, topPlayers } from './db';
 import type { Env } from './env';
 
 export { Room } from './room';
@@ -34,6 +34,16 @@ export default {
       if (req.method !== 'POST' || !safeEqual(url.searchParams.get('key') ?? '', env.WEBHOOK_SECRET))
         return new Response('forbidden', { status: 403 });
       return json(await setupBot(env, url.origin));
+    }
+
+    // Story pictures are fetched by Telegram apps without auth: unguessable ids, short-lived.
+    const story = /^\/story\/([0-9a-f]{32})\.jpg$/.exec(path)?.[1];
+    if (story) {
+      const img = await getStory(env.DB, story);
+      if (!img) return new Response('not found', { status: 404 });
+      return new Response(img, {
+        headers: { 'content-type': 'image/jpeg', 'cache-control': 'public, max-age=86400', 'x-content-type-options': 'nosniff' },
+      });
     }
 
     if (path.startsWith('/api/')) {
@@ -96,6 +106,12 @@ export default {
           const ref = Number(url.searchParams.get('ref')) || undefined;
           if (ref) await ensureUser(env.DB, user, ref);
           return json(await getProfile(env.DB, user.id));
+        }
+        case '/api/story': {
+          if (req.method !== 'POST') return json({ error: 'method' }, 405);
+          if (Number(req.headers.get('content-length') ?? 0) > 1_500_000) return json({ error: 'too big' }, 413);
+          const id = await saveStory(env.DB, user.id, await req.arrayBuffer());
+          return id ? json({ url: `${url.origin}/story/${id}.jpg` }) : json({ error: 'bad image' }, 400);
         }
         case '/api/skin': {
           if (req.method !== 'POST') return json({ error: 'method' }, 405);

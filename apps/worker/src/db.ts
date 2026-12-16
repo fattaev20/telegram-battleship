@@ -229,3 +229,32 @@ export async function getProfile(db: D1Database, id: number): Promise<Profile> {
     },
   };
 }
+
+const STORY_TTL_MS = 2 * 86_400_000;
+const STORY_MAX_BYTES = 1_500_000;
+
+/** Stores a story picture; returns its id, or null if it isn't a JPEG of sane size. */
+export async function saveStory(db: D1Database, userId: number, img: ArrayBuffer): Promise<string | null> {
+  const b = new Uint8Array(img);
+  if (b.length < 1000 || b.length > STORY_MAX_BYTES || b[0] !== 0xff || b[1] !== 0xd8 || b[2] !== 0xff) return null;
+  const id = crypto.randomUUID().replace(/-/g, '');
+  const now = Date.now();
+  await db.batch([
+    db.prepare('DELETE FROM stories WHERE created < ?1').bind(now - STORY_TTL_MS),
+    // Keep each player's 2 newest, plus this one.
+    db
+      .prepare('DELETE FROM stories WHERE user_id = ?1 AND id NOT IN (SELECT id FROM stories WHERE user_id = ?1 ORDER BY created DESC LIMIT 2)')
+      .bind(userId),
+    db.prepare('INSERT INTO stories (id, user_id, img, created) VALUES (?1, ?2, ?3, ?4)').bind(id, userId, b, now),
+  ]);
+  return id;
+}
+
+export async function getStory(db: D1Database, id: string): Promise<ArrayBuffer | null> {
+  const r = await db
+    .prepare('SELECT img FROM stories WHERE id = ?1 AND created >= ?2')
+    .bind(id, Date.now() - STORY_TTL_MS)
+    .first<{ img: number[] | ArrayBuffer }>();
+  if (!r) return null;
+  return r.img instanceof ArrayBuffer ? r.img : new Uint8Array(r.img).buffer;
+}

@@ -15,6 +15,7 @@ import { Board } from './Board';
 import { useNow, useRoom } from './net';
 import { askWriteAccess, haptic, share } from './tg';
 import { T, TE, lang } from './lang';
+import { canStory, shareStory } from './story';
 
 const TEAM = [
   { name: T('team_blue'), cls: 'team-blue' },
@@ -565,6 +566,19 @@ function Results({
     onNewRoom(next);
   };
 
+  const [storyBusy, setStoryBusy] = useState(false);
+  const story = async () => {
+    if (!me) return;
+    setStoryBusy(true);
+    try {
+      await shareStory(game, me, won);
+    } catch (e) {
+      console.error('story', e);
+    } finally {
+      setStoryBusy(false);
+    }
+  };
+
   return (
     <div class="stack">
       <section class="card center hero-card">
@@ -595,6 +609,11 @@ function Results({
         </ul>
       </section>
       <RematchBox game={game} me={me} send={send} now={now} onHome={onHome} />
+      {me && canStory() && (
+        <button class="btn tint wide" disabled={storyBusy} onClick={story}>
+          {T('btn_story')}
+        </button>
+      )}
       {me && (
         <button class="btn tint wide" onClick={brag}>
           {T('share_result')}

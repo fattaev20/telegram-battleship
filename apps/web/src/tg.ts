@@ -8,6 +8,7 @@ interface WebAppSDK {
   expand(): void;
   disableVerticalSwipes?(): void;
   shareMessage?(id: string, cb?: (sent: boolean) => void): void;
+  shareToStory?(mediaUrl: string, params?: { text?: string; widget_link?: { url: string; name?: string } }): void;
   openTelegramLink(url: string): void;
   HapticFeedback?: {
     impactOccurred(s: 'light' | 'medium' | 'heavy' | 'rigid' | 'soft'): void;

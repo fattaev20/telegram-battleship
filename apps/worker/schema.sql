@@ -43,3 +43,11 @@ CREATE INDEX IF NOT EXISTS live_games_chat ON live_games (chat_id, updated);
 
 -- Community numbers for the home screen
 CREATE TABLE IF NOT EXISTS daily_stats (day TEXT PRIMARY KEY, battles INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS stories (
+  id TEXT PRIMARY KEY,
+  user_id INTEGER NOT NULL,
+  img BLOB NOT NULL,
+  created INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS stories_user ON stories (user_id, created);
+CREATE INDEX IF NOT EXISTS stories_created ON stories (created);
