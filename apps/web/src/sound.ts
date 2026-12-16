@@ -29,8 +29,8 @@ function audio(): Ctx | null {
 }
 
 // Recorded CC0 sounds (see public/sfx/CREDITS.md); synth versions play until they load.
-type Sample = 'fire' | 'miss' | 'hit' | 'sunk' | 'cheer';
-const SAMPLES: Sample[] = ['fire', 'miss', 'hit', 'sunk', 'cheer'];
+type Sample = 'fire' | 'miss' | 'hit' | 'sunk' | 'win';
+const SAMPLES: Sample[] = ['fire', 'miss', 'hit', 'sunk', 'win'];
 const buffers: Partial<Record<Sample, AudioBuffer>> = {};
 let loading = false;
 
@@ -275,8 +275,7 @@ export const sfx = {
   /** Brass fanfare with war drums. */
   win() {
     const c = audio();
-    if (!c) return;
-    sample(c, 'cheer', 0.35, 0.5);
+    if (!c || sample(c, 'win', 0.9)) return;
     const n = [392, 523, 659, 784];
     horn(c, n[0], 0, 0.18);
     horn(c, n[0], 0.2, 0.18);
