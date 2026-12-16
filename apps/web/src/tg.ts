@@ -80,9 +80,9 @@ export async function share(room: string, brag?: string): Promise<void> {
   } catch {
     /* fall through */
   }
-  const bot = import.meta.env.VITE_BOT_USERNAME ?? 'your_battleship_bot';
-  const app = import.meta.env.VITE_APP_SHORT_NAME ?? 'play';
-  const link = `https://t.me/${bot}/${app}?startapp=${room}_${myId}`;
+  const bot = import.meta.env.VITE_BOT_USERNAME || 'ShipArenaBot';
+  const app = import.meta.env.VITE_APP_SHORT_NAME || '';
+  const link = `https://t.me/${bot}${app ? `/${app}` : ''}?startapp=${room}_${myId}`;
   const text = brag ? 'Think you can beat me at Battleship? 😏' : 'Join my Battleship battle! ⚓';
   const url = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(text)}`;
   if (WebApp) WebApp.openTelegramLink(url);

@@ -13,8 +13,9 @@ export interface Env {
 
 /** Link that opens the Mini App straight into a room, crediting the inviter for referrals. */
 export function appLink(env: Env, payload = ''): string {
-  const base = `https://t.me/${env.BOT_USERNAME}/${env.APP_SHORT_NAME}`;
-  return payload ? `${base}?startapp=${payload}` : base;
+  // Empty APP_SHORT_NAME = the bot's main Mini App (BotFather > Bot Settings > Configure Mini App).
+  const base = env.APP_SHORT_NAME ? `https://t.me/${env.BOT_USERNAME}/${env.APP_SHORT_NAME}` : `https://t.me/${env.BOT_USERNAME}`;
+  return payload ? `${base}?startapp=${payload}` : env.APP_SHORT_NAME ? base : `${base}?startapp`;
 }
 
 export function roomPayload(roomId: string, inviter?: number | string): string {

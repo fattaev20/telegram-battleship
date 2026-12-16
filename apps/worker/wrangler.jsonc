@@ -22,9 +22,9 @@
     { "binding": "DB", "database_name": "battleship", "database_id": "REPLACE_WITH_D1_ID" }
   ],
   "vars": {
-    // Your bot's @username without the @, and the Mini App short name set in @BotFather (/newapp).
-    "BOT_USERNAME": "your_battleship_bot",
-    "APP_SHORT_NAME": "play"
+    // Your bot's @username without the @. APP_SHORT_NAME: a /newapp short name, or "" to use the bot's main Mini App.
+    "BOT_USERNAME": "ShipArenaBot",
+    "APP_SHORT_NAME": ""
   }
   // Secrets (wrangler secret put): BOT_TOKEN, WEBHOOK_SECRET
 }
