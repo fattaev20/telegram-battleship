@@ -56,13 +56,13 @@ async function draw(game: GameView, me: PlayerView, won: boolean): Promise<HTMLC
   g.fillRect(0, 0, W, H);
 
   g.textAlign = 'center';
-  g.fillStyle = INK;
-  g.font = serif(62);
-  const result = (won ? T('victory') : T('defeated')).replace(/[!！]/g, '');
-  caps(g, `Ship Arena • ${result}`, W / 2, 170, 3);
-  g.font = sans(34);
   g.fillStyle = MUTED;
-  caps(g, `${me.name.replace(/^🤖\s*/, '')} — ${T(`skin_${skin.id}` as Key)}`, W / 2, 232, 4);
+  g.font = sans(32, 600);
+  caps(g, 'Ship Arena', W / 2, 120, 8);
+  g.fillStyle = INK;
+  g.font = serif(112);
+  const result = (won ? T('victory') : T('defeated')).replace(/[!！]/g, '');
+  caps(g, result, W / 2, 240, 4);
 
   // Flagship model, feathered into the backdrop.
   try {
@@ -82,22 +82,22 @@ async function draw(game: GameView, me: PlayerView, won: boolean): Promise<HTMLC
     mask.addColorStop(1, 'rgba(0,0,0,0)');
     og.fillStyle = mask;
     og.fillRect(0, 0, h, h);
-    g.drawImage(o, (W - w) / 2, 262);
+    g.drawImage(o, (W - w) / 2, 256);
   } catch {
     /* image missing: card still works without it */
   }
   g.fillStyle = INK;
-  g.font = sans(30, 600);
-  caps(g, T('story_flagship'), W / 2, 1075, 5);
+  g.font = serif(48);
+  caps(g, T(`skin_${skin.id}` as Key), W / 2, 1096, 4);
 
   // Battle map (left) and stats (right).
   const b = shownBoard(game, me);
   const n = game.cfg.size;
-  const size = 470;
+  const size = 448;
   const gap = n > 8 ? 5 : 8;
   const cell = (size - gap * (n - 1)) / n;
   const x0 = 90;
-  const y0 = 1150;
+  const y0 = 1160;
   const ships = new Set(b.ships.flatMap((s) => shipCells(s).map(([x, y]) => key(x, y))));
   for (let y = 0; y < n; y++)
     for (let x = 0; x < n; x++) {
@@ -124,7 +124,7 @@ async function draw(game: GameView, me: PlayerView, won: boolean): Promise<HTMLC
     }
   g.fillStyle = INK;
   g.font = sans(28, 600);
-  caps(g, T('story_map'), x0 + size / 2, y0 + size + 56, 5);
+  caps(g, T('story_map'), x0 + size / 2, y0 + size + 48, 5);
 
   const acc = me.shots ? Math.round((100 * me.hits) / me.shots) : 0;
   const stats: Array<[string, string]> = [
@@ -147,8 +147,8 @@ async function draw(game: GameView, me: PlayerView, won: boolean): Promise<HTMLC
   g.strokeStyle = 'rgba(43,38,32,0.25)';
   g.lineWidth = 2;
   g.beginPath();
-  g.moveTo(140, H - 215);
-  g.lineTo(W - 140, H - 215);
+  g.moveTo(140, H - 208);
+  g.lineTo(W - 140, H - 208);
   g.stroke();
   g.fillStyle = INK;
   g.font = serif(46);
