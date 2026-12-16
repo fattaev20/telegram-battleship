@@ -446,86 +446,21 @@ b {
 .cell.live:active {
   background: color-mix(in srgb, var(--accent) 45%, var(--sea));
 }
-/* Ships: each cell is a piece of one hull in the owner's design (bow, mid, stern). */
-.cell.ship::before {
-  content: '';
-  position: absolute;
-  inset: 14% -2px;
-  background: var(--deck);
-  box-shadow:
-    inset 0 2px 0 var(--hull),
-    inset 0 -2px 0 var(--hull);
-  border-radius: 0;
-}
-.cell.ship.v::before {
-  inset: -2px 14%;
-  box-shadow:
-    inset 2px 0 0 var(--hull),
-    inset -2px 0 0 var(--hull);
-}
-.cell.seg-solo::before,
-.cell.seg-stern::before {
-  box-shadow: inset 0 0 0 2px var(--hull) !important;
-}
-.cell.seg-stern::before {
-  left: 8%;
-  border-radius: 40% 0 0 40%;
-}
-.cell.seg-stern.v::before {
-  left: 14%;
-  top: 8%;
-  border-radius: 40% 40% 0 0;
-}
-.cell.seg-bow::before {
-  right: 0;
-  clip-path: polygon(0 0, 55% 0, 100% 50%, 55% 100%, 0 100%);
-  background: linear-gradient(90deg, var(--deck) 40%, var(--hull));
-}
-.cell.seg-bow.v::before {
-  right: 14%;
-  bottom: 0;
-  clip-path: polygon(0 0, 100% 0, 100% 55%, 50% 100%, 0 55%);
-  background: linear-gradient(180deg, var(--deck) 40%, var(--hull));
-}
-.cell.seg-solo::before {
-  inset: 14% 4%;
-  border-radius: 40%;
-  clip-path: none;
-}
-/* Sail across the mast */
-.cell.seg-mid::after,
-.cell.seg-stern::after,
-.cell.seg-solo::after {
-  content: '';
-  position: absolute;
-  left: 38%;
-  right: 38%;
-  top: 6%;
-  bottom: 6%;
-  border-radius: 3px;
-  background: var(--sail);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--hull) 60%, transparent);
-}
-.cell.ship.v.seg-mid::after,
-.cell.ship.v.seg-stern::after,
-.cell.ship.v.seg-solo::after {
-  left: 6%;
-  right: 6%;
-  top: 38%;
-  bottom: 38%;
+.cell.ship {
+  background: var(--ship);
 }
 .cell .x {
   position: relative;
   z-index: 2;
 }
-.cell.ship.hit::before,
-.cell.ship.hit::after {
-  opacity: 0.55;
-}
-.cell.ship.sunk::before,
-.cell.ship.sunk::after {
-  opacity: 0.75;
-  filter: saturate(0.7) brightness(0.8);
+.design-tag {
+  display: block;
+  margin-top: calc(-1 * var(--s2));
+  font-size: var(--t-xs);
+  color: var(--hint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 /* Shooter's hit effect */
 .cell .fx {

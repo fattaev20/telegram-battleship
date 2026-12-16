@@ -12,7 +12,7 @@ import {
   validateFleet,
 } from './game';
 import { Board, type Fx } from './Board';
-import { skinOf } from '@battleship/shared';
+import { type Key, skinOf } from '@battleship/shared';
 import { useNow, useRoom } from './net';
 import { askWriteAccess, haptic, share } from './tg';
 import { T, TE, lang } from './lang';
@@ -352,7 +352,6 @@ function FleetEditor({ game, me, send }: { game: GameView; me: PlayerView; send:
       <Board
         size={game.cfg.size}
         ships={ready ? (holder?.ships ?? fleet) : fleet}
-        skin={holder?.skin}
         focus={focus}
         onCell={ready ? undefined : onCell}
       />
@@ -437,10 +436,10 @@ function TurnBattle({ game, me, send }: { game: GameView; me?: PlayerView; send:
             </span>
             <span class="muted">{T('ships_left', { n: enemy.afloat })}</span>
           </div>
+          <DesignTag skin={enemy.skin} />
           <Board
             size={game.cfg.size}
             ships={enemy.ships}
-            skin={enemy.skin}
             fx={fxFor(game, enemy.id)}
             marks={enemy.marks}
             focus={lastShots}
@@ -461,7 +460,7 @@ function TurnBattle({ game, me, send }: { game: GameView; me?: PlayerView; send:
             <span class="card-title">{game.mode === 'teams' ? T('team_fleet') : T('your_fleet')}</span>
             <span class="muted">{T('ships_left', { n: mine.afloat })}</span>
           </div>
-          <Board size={game.cfg.size} ships={mine.ships} skin={mine.skin} fx={fxFor(game, mine.id)} marks={mine.marks} focus={incoming} small />
+          <Board size={game.cfg.size} ships={mine.ships} fx={fxFor(game, mine.id)} marks={mine.marks} focus={incoming} small />
         </section>
       )}
     </div>
@@ -524,12 +523,13 @@ function RoyaleBattle({ game, me, send }: { game: GameView; me?: PlayerView; sen
               <div class="zone-head">
                 <span class="swatch" />
                 <b>{mine ? T('you') : p.name}</b>
-                <span class="muted">{p.alive ? `🚢 ${p.afloat}` : '💀'}</span>
+                <span class="muted">
+                  {skinOf(p.skin).fx} {p.alive ? `🚢 ${p.afloat}` : '💀'}
+                </span>
               </div>
               <Board
                 size={game.cfg.size}
                 ships={p.ships}
-                skin={p.skin}
                 fx={fxFor(game, p.id)}
                 marks={p.marks}
                 focus={focus}
@@ -689,5 +689,15 @@ function RematchBox({
         </button>
       </div>
     </section>
+  );
+}
+
+/** Opponent's ship design, shown above their board. */
+function DesignTag({ skin }: { skin?: string }) {
+  const s = skinOf(skin);
+  return (
+    <span class="design-tag">
+      {s.fx} {T(`skin_${s.id}` as Key)}
+    </span>
   );
 }

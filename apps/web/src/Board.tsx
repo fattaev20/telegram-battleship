@@ -1,5 +1,5 @@
 import type { Mark, Ship } from '@battleship/shared';
-import { key, shipCells, skinOf } from '@battleship/shared';
+import { key, shipCells } from '@battleship/shared';
 
 /** Hit effect of the latest shot: the shooter's design emoji pops on these cells. */
 export interface Fx {
@@ -22,8 +22,6 @@ interface Props {
   onCell?: (x: number, y: number) => void;
   small?: boolean;
   dim?: boolean;
-  /** Ship design of whoever owns these ships. */
-  skin?: string;
   fx?: Fx;
 }
 
@@ -40,9 +38,8 @@ function segments(ships: Ship[]): Map<string, string> {
   return m;
 }
 
-export function Board({ size, ships = [], marks = {}, focus, colors, open, onCell, small, dim, skin, fx }: Props) {
+export function Board({ size, ships = [], marks = {}, focus, colors, open, onCell, small, dim, fx }: Props) {
   const seg = segments(ships);
-  const d = skinOf(skin);
   const cells = [];
   for (let y = 0; y < size; y++)
     for (let x = 0; x < size; x++) {
@@ -50,7 +47,7 @@ export function Board({ size, ships = [], marks = {}, focus, colors, open, onCel
       const m = marks[k];
       const part = seg.get(k);
       const tappable = !!onCell && (open ? open.has(k) : !m);
-      const cls = ['cell', part && `ship ${part}`, m, focus?.has(k) && 'focus', tappable && !part && 'live']
+      const cls = ['cell', part && 'ship', m, focus?.has(k) && 'focus', tappable && !part && 'live']
         .filter(Boolean)
         .join(' ');
       const c = colors?.[k];
@@ -76,7 +73,7 @@ export function Board({ size, ships = [], marks = {}, focus, colors, open, onCel
   return (
     <div
       class={`board${small ? ' small' : ''}${dim ? ' dim' : ''}`}
-      style={{ '--n': size, '--hull': d.hull, '--deck': d.deck, '--sail': d.sail }}
+      style={{ '--n': size }}
     >
       {cells}
     </div>
