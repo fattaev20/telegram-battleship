@@ -28,7 +28,7 @@ function StatsCard({ p }: { p: Profile }) {
     return (
       <section class="card center">
         <b>{T('welcome')}</b>
-        <p class="muted">{T('first_win')}</p>
+        <p class="muted lines-2">{T('first_win')}</p>
       </section>
     );
   }
@@ -104,7 +104,7 @@ export function Home({ open, onTop }: Props) {
         <div class="logo">⚓</div>
         <h1>{T('title')}</h1>
         {profile && (
-          <p class="muted">
+          <p class="muted lines-2">
             {T('community', {
               p: profile.community.players,
               a: profile.community.activeToday,
@@ -130,7 +130,7 @@ export function Home({ open, onTop }: Props) {
             {T('leaderboard')}
           </button>
         </div>
-        <p class="muted center-text">{T('tip')}</p>
+        <p class="muted center-text lines-2">{T('tip')}</p>
         <div class="row center-row">
           {LANGS.map((l) => (
             <button key={l} class={`btn small ${l === lang ? 'primary' : ''}`} onClick={() => l !== lang && setLang(l)}>

@@ -214,11 +214,11 @@ function Lobby({
           {startErr ?? T('start_now')}
         </button>
       )}
-      <p class="muted center-text">{game.mode === 'duel' ? T('wait_opp') : T('bots_fill')}</p>
+      <p class="muted center-text lines-2">{game.mode === 'duel' ? T('wait_opp') : T('bots_fill')}</p>
 
       <section class="card">
         <span class="card-title">{T('how')}</span>
-        <p class="muted">{T(`how_${game.mode}`)}</p>
+        <p class="muted lines-5">{T(`how_${game.mode}`)}</p>
       </section>
       {me && <LeaveButton send={send} onLeave={onLeave} />}
     </div>
@@ -332,7 +332,7 @@ function FleetEditor({ game, me, send }: { game: GameView; me: PlayerView; send:
         )}
       </div>
       {!ready && (
-        <p class={`muted ${hint ? 'error' : ''}`}>
+        <p class={`muted lines-2 ${hint ? 'error' : ''}`}>
           {hint ??
             (sel === null
               ? `${T('tap_ship')}${game.mode === 'teams' ? ` ${T('any_teammate')}` : ''}`
@@ -632,7 +632,7 @@ function RematchBox({
   return (
     <section class="card center">
       <b>{T('rematch_wants', { name: nameOf(game, r.by) })}</b>
-      <p class="muted">{T('rematch_hint', { s: secs })}</p>
+      <p class="muted lines-2">{T('rematch_hint', { s: secs })}</p>
       <div class="row" style={{ width: '100%' }}>
         <button class="btn primary wide" onClick={() => (haptic.tap(), send({ t: 'rematchAnswer', yes: true }))}>
           {T('accept')}
