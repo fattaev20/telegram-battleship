@@ -164,7 +164,7 @@ export async function setupBot(env: Env, origin: string): Promise<unknown> {
   ]);
   // "Play" button next to the message box in private chat.
   await bot.api.setChatMenuButton({ menu_button: { type: 'web_app', text: 'Play', web_app: { url: origin } } });
-  await bot.api.setMyShortDescription('Multiplayer Battleship: duels, free-for-alls and team battles with friends.');
+  await bot.api.setMyShortDescription('Multiplayer Battleship: duels, Battle Royale and team duels with friends.');
   return bot.api.getWebhookInfo();
 }
 
