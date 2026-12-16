@@ -30,6 +30,10 @@ export interface PlayerView {
   ships: Ship[];
   /** Shots received (duel/teams board holder only). */
   marks: Record<string, Mark>;
+  /** Ship design of whoever holds this board's fleet. */
+  skin?: string;
+  /** This player's own design (its hit effect plays when they hit). */
+  fx?: string;
 }
 
 export interface GameView {
@@ -77,6 +81,8 @@ export function viewFor(g: Game, viewerId: string, now = Date.now()): GameView {
         afloat: fleetHolder(g, p).ships ? shipsAfloat(g, p) : 0,
         ships,
         marks: p.marks,
+        skin: fleetHolder(g, p).skin,
+        fx: p.skin,
       };
     }),
   };

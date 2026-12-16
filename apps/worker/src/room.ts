@@ -12,6 +12,8 @@ import {
   type Key,
   type Lang,
   langOf,
+  INVITE_COINS,
+  skinById,
   modeName,
   t,
   tErr,
@@ -33,7 +35,7 @@ import {
   start,
   viewFor,
 } from '@battleship/shared';
-import { recordGame } from './db';
+import { type Credit, recordGame } from './db';
 import { refreshBoard, setLive } from './board';
 import { appLink, type Env, roomPayload } from './env';
 import { esc, tg } from './tg';
@@ -189,6 +191,8 @@ export class Room extends DurableObject<Env> {
       g.deadline = 0;
     }
     const err = addPlayer(g, id, name);
+    const p = g.players.find((x) => x.id === id);
+    if (p) p.skin = skinById(req.headers.get('x-user-skin'))?.id;
     if (err) this.send(server, { t: 'error', msg: t(lang, 'you_watch', { err: tErr(lang, err) }) });
     await this.commit(true);
     return new Response(null, { status: 101, webSocket: client });
@@ -338,7 +342,9 @@ export class Room extends DurableObject<Env> {
         this.env.DB,
         g,
         this.meta.card && { chatId: this.meta.card.chatId, title: this.meta.card.title, public: !!this.meta.card.public },
-      ).catch((e) => console.error('record', e));
+      )
+        .then((credits) => this.thankInviters(credits))
+        .catch((e) => console.error('record', e));
       this.ctx.waitUntil(this.recording);
       this.ctx.waitUntil(this.postResults());
     }
@@ -347,6 +353,21 @@ export class Room extends DurableObject<Env> {
     this.broadcast();
     await this.schedule();
     if (cardChanged) this.ctx.waitUntil(this.updateCard());
+  }
+
+  /** Tells inviters their friend played and they earned coins. */
+  private async thankInviters(credits: Credit[]): Promise<void> {
+    const g = this.game!;
+    for (const c of credits) {
+      const L = this.langFor(String(c.friend));
+      const friend = g.players.find((p) => p.id === String(c.friend))?.name ?? '';
+      await tg(this.env.BOT_TOKEN, 'sendMessage', {
+        chat_id: c.inviter,
+        parse_mode: 'HTML',
+        text: t(L, 'invite_paid', { name: esc(friend), n: INVITE_COINS }),
+        reply_markup: { inline_keyboard: [[{ text: t(L, 'btn_play'), url: appLink(this.env) }]] },
+      }).catch(() => {});
+    }
   }
 
   private async schedule(): Promise<void> {

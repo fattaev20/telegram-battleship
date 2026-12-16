@@ -8,6 +8,7 @@ interface WebAppSDK {
   expand(): void;
   disableVerticalSwipes?(): void;
   shareMessage?(id: string, cb?: (sent: boolean) => void): void;
+  shareToStory?(mediaUrl: string, params?: { text?: string; widget_link?: { url: string; name?: string } }): void;
   openTelegramLink(url: string): void;
   HapticFeedback?: {
     impactOccurred(s: 'light' | 'medium' | 'heavy' | 'rigid' | 'soft'): void;
@@ -89,6 +90,33 @@ export async function share(room: string, brag?: string): Promise<void> {
   const url = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(text)}`;
   if (WebApp) WebApp.openTelegramLink(url);
   else navigator.clipboard?.writeText(link);
+}
+
+/** Personal invite link: the friend lands on the home screen and counts toward fleet colours. */
+export async function invite(): Promise<void> {
+  try {
+    if (WebApp?.shareMessage && WebApp.isVersionAtLeast?.('8.0')) {
+      const { id } = await getJson<{ id: string | null }>('/api/share', { invite: '1' });
+      if (id) {
+        WebApp.shareMessage(id);
+        return;
+      }
+    }
+  } catch {
+    /* fall through */
+  }
+  const bot = import.meta.env.VITE_BOT_USERNAME || 'ShipArenaBot';
+  const app = import.meta.env.VITE_APP_SHORT_NAME || '';
+  const link = `https://t.me/${bot}${app ? `/${app}` : ''}?startapp=r_${myId}`;
+  const url = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(T('invite_desc'))}`;
+  if (WebApp) WebApp.openTelegramLink(url);
+  else navigator.clipboard?.writeText(link);
+}
+
+export async function postJson<T>(path: string, params: Record<string, string> = {}): Promise<T> {
+  const r = await fetch(api(path, params), { method: 'POST' });
+  if (!r.ok) throw new Error(`${r.status}`);
+  return r.json();
 }
 
 /** Ask once for permission to message the player (needed for "your battle is starting" pings). */

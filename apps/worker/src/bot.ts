@@ -223,3 +223,15 @@ export function bragArticle(
     reply_markup: new InlineKeyboard().url(t(L, 'btn_challenge_me'), appLink(env, roomPayload(roomId, from.id))),
   };
 }
+
+/** Personal invite: opens the app home and remembers who brought the new player (for fleet colour rewards). */
+export function inviteArticle(env: Env, from: From, L: Lang = langOf(from.language_code)): InlineQueryResultArticle {
+  return {
+    type: 'article',
+    id: `inv-${from.id}`,
+    title: t(L, 'invite_title'),
+    description: t(L, 'invite_desc'),
+    input_message_content: { message_text: t(L, 'invite_text', { name: esc(from.first_name) }), parse_mode: 'HTML' },
+    reply_markup: new InlineKeyboard().url(t(L, 'btn_play'), appLink(env, `r_${from.id}`)),
+  };
+}

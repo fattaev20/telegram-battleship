@@ -446,8 +446,111 @@ b {
 .cell.live:active {
   background: color-mix(in srgb, var(--accent) 45%, var(--sea));
 }
-.cell.ship {
-  background: var(--ship);
+/* Ships: each cell is a piece of one hull in the owner's design (bow, mid, stern). */
+.cell.ship::before {
+  content: '';
+  position: absolute;
+  inset: 14% -2px;
+  background: var(--deck);
+  box-shadow:
+    inset 0 2px 0 var(--hull),
+    inset 0 -2px 0 var(--hull);
+  border-radius: 0;
+}
+.cell.ship.v::before {
+  inset: -2px 14%;
+  box-shadow:
+    inset 2px 0 0 var(--hull),
+    inset -2px 0 0 var(--hull);
+}
+.cell.seg-solo::before,
+.cell.seg-stern::before {
+  box-shadow: inset 0 0 0 2px var(--hull) !important;
+}
+.cell.seg-stern::before {
+  left: 8%;
+  border-radius: 40% 0 0 40%;
+}
+.cell.seg-stern.v::before {
+  left: 14%;
+  top: 8%;
+  border-radius: 40% 40% 0 0;
+}
+.cell.seg-bow::before {
+  right: 0;
+  clip-path: polygon(0 0, 55% 0, 100% 50%, 55% 100%, 0 100%);
+  background: linear-gradient(90deg, var(--deck) 40%, var(--hull));
+}
+.cell.seg-bow.v::before {
+  right: 14%;
+  bottom: 0;
+  clip-path: polygon(0 0, 100% 0, 100% 55%, 50% 100%, 0 55%);
+  background: linear-gradient(180deg, var(--deck) 40%, var(--hull));
+}
+.cell.seg-solo::before {
+  inset: 14% 4%;
+  border-radius: 40%;
+  clip-path: none;
+}
+/* Sail across the mast */
+.cell.seg-mid::after,
+.cell.seg-stern::after,
+.cell.seg-solo::after {
+  content: '';
+  position: absolute;
+  left: 38%;
+  right: 38%;
+  top: 6%;
+  bottom: 6%;
+  border-radius: 3px;
+  background: var(--sail);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--hull) 60%, transparent);
+}
+.cell.ship.v.seg-mid::after,
+.cell.ship.v.seg-stern::after,
+.cell.ship.v.seg-solo::after {
+  left: 6%;
+  right: 6%;
+  top: 38%;
+  bottom: 38%;
+}
+.cell .x {
+  position: relative;
+  z-index: 2;
+}
+.cell.ship.hit::before,
+.cell.ship.hit::after {
+  opacity: 0.55;
+}
+.cell.ship.sunk::before,
+.cell.ship.sunk::after {
+  opacity: 0.75;
+  filter: saturate(0.7) brightness(0.8);
+}
+/* Shooter's hit effect */
+.cell .fx {
+  position: absolute;
+  inset: -40%;
+  display: grid;
+  place-items: center;
+  font-size: 180%;
+  z-index: 3;
+  pointer-events: none;
+  animation: fx-pop 0.9s ease-out forwards;
+}
+@keyframes fx-pop {
+  0% {
+    transform: scale(0.3);
+    opacity: 0;
+  }
+  25% {
+    transform: scale(1.25);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1) translateY(-30%);
+    opacity: 0;
+  }
 }
 .cell.miss {
   background: color-mix(in srgb, var(--bg) 70%, var(--sea));
@@ -476,7 +579,7 @@ b {
   animation: boom 0.35s ease-out;
 }
 .cell.ship.focus {
-  background: color-mix(in srgb, var(--accent) 55%, var(--ship));
+  background: color-mix(in srgb, var(--accent) 35%, var(--sea));
   animation: none;
 }
 @keyframes boom {
@@ -802,4 +905,86 @@ b {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* ---------- shipyard ---------- */
+.yard {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--s2);
+}
+.ship-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r1);
+  overflow: hidden;
+  background: var(--raised);
+  color: var(--text);
+  text-align: center;
+}
+.ship-card img {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  display: block;
+}
+.ship-name {
+  padding: 6px 4px;
+  font-size: var(--t-xs);
+  font-weight: 600;
+  line-height: 1.2;
+  min-height: 2.4em;
+  display: grid;
+  place-items: center;
+}
+.ship-card.on {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+.ship-card.locked img {
+  filter: saturate(0.6) brightness(0.8);
+}
+.ship-action {
+  margin: auto 6px 6px;
+  height: 28px;
+  line-height: 28px;
+  border-radius: 999px;
+  font-size: var(--t-xs);
+  font-weight: 700;
+  background: var(--tint);
+  color: var(--accent);
+}
+.ship-action.on {
+  background: var(--accent);
+  color: var(--accent-text);
+}
+.ship-action.buy {
+  background: color-mix(in srgb, var(--gold) 22%, var(--bg2));
+  color: var(--gold);
+}
+.coins {
+  flex: none;
+  font-weight: 700;
+  color: var(--gold);
+  font-variant-numeric: tabular-nums;
+}
+.progress {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--line);
+  overflow: hidden;
+}
+.progress > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+
+.big-coins {
+  font-size: var(--t-xl);
+}
+.big-coins.loss {
+  color: var(--hint);
 }

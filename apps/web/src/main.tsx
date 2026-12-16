@@ -6,14 +6,14 @@ import { init, parseStart } from './tg';
 import './styles.css';
 
 type Route =
-  | { name: 'home' }
+  | { name: 'home'; ref?: string }
   | { name: 'top' }
   | { name: 'room'; room: string; ref?: string; quick?: boolean; practice?: boolean };
 
 function App() {
   const [route, setRoute] = useState<Route>(() => {
     const s = parseStart();
-    return s.room ? { name: 'room', room: s.room, ref: s.ref } : { name: 'home' };
+    return s.room ? { name: 'room', room: s.room, ref: s.ref } : { name: 'home', ref: s.ref };
   });
   const home = () => setRoute({ name: 'home' });
 
@@ -30,7 +30,7 @@ function App() {
         onNewRoom={(room) => setRoute({ name: 'room', room })}
       />
     );
-  return <Home open={(room, opts) => setRoute({ name: 'room', room, ...opts })} onTop={() => setRoute({ name: 'top' })} />;
+  return <Home refId={route.ref} open={(room, opts) => setRoute({ name: 'room', room, ...opts })} onTop={() => setRoute({ name: 'top' })} />;
 }
 
 init();

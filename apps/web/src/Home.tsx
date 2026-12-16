@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { type Mode, newRoomId } from './game';
-import { getJson } from './tg';
+import { SKINS, START_COINS, type Key, type Skin, owns, skinOf } from '@battleship/shared';
+import { getJson, haptic, invite, postJson } from './tg';
 import { LANGS, LANG_LABEL } from './game';
 import { T, lang, setLang } from './lang';
 
@@ -12,6 +13,9 @@ interface Stats {
   streak: number;
   best_streak: number;
   referrals: number;
+  skin: string | null;
+  coins: number;
+  owned: string;
 }
 
 interface Profile {
@@ -44,7 +48,6 @@ function StatsCard({ p }: { p: Profile }) {
     <section class="card">
       <div class="row between">
         <span class="card-title">{T('your_stats')}</span>
-        {me.referrals > 0 && <span class="muted">{T('recruited', { n: me.referrals })}</span>}
       </div>
       <div class="tiles">
         {tiles.map(([icon, value, label]) => (
@@ -60,7 +63,53 @@ function StatsCard({ p }: { p: Profile }) {
   );
 }
 
+/** Ship designs bought with gold coins, plus how to earn more. */
+function Shipyard({ p, onUse, onBuy }: { p: Profile; onUse: (skin: string) => void; onBuy: (skin: string) => Promise<void> }) {
+  const coins = p.me?.coins ?? START_COINS;
+  const current = skinOf(p.me?.skin).id;
+  const [note, setNote] = useState('');
+  const tap = async (s: Skin) => {
+    setNote('');
+    if (s.id === current) return;
+    if (owns(p.me?.owned, s.id)) return onUse(s.id);
+    if (coins < s.price) return setNote(T('need_more', { n: s.price - coins }));
+    await onBuy(s.id);
+  };
+  return (
+    <section class="card">
+      <div class="row between">
+        <span class="card-title">{T('fleet_colors')}</span>
+        <span class="coins">🪙 {coins}</span>
+      </div>
+      <p class="muted">{T('design_hint')}</p>
+      <div class="yard">
+        {SKINS.map((s) => {
+          const mine = owns(p.me?.owned, s.id);
+          const on = s.id === current;
+          return (
+            <button key={s.id} class={`ship-card ${on ? 'on' : ''} ${mine ? '' : 'locked'}`} onClick={() => tap(s)}>
+              <img src={`/ships/${s.id}.jpg`} alt="" loading="lazy" />
+              <span class="ship-name">
+                {s.fx} {T(`skin_${s.id}` as Key)}
+              </span>
+              <span class={`ship-action ${on ? 'on' : mine ? '' : 'buy'}`}>
+                {on ? T('in_use') : mine ? T('btn_use') : T('btn_buy', { n: s.price })}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      {note && <p class="muted error">{note}</p>}
+      <p class="muted">{T('coins_how')}</p>
+      <button class="btn primary wide" onClick={invite}>
+        {T('btn_invite')}
+      </button>
+    </section>
+  );
+}
+
 interface Props {
+  refId?: string;
   open: (room: string, opts?: { quick?: boolean; practice?: boolean }) => void;
   onTop: () => void;
 }
@@ -80,13 +129,29 @@ function Option({ label, sub, onClick }: { label: string; sub: string; onClick: 
   );
 }
 
-export function Home({ open, onTop }: Props) {
+export function Home({ open, onTop, refId }: Props) {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
-    getJson<Profile>('/api/me').then(setProfile, () => {});
+    getJson<Profile>('/api/me', refId ? { ref: refId } : {}).then(setProfile, () => {});
   }, []);
-
+  const use = (skin: string) => {
+    if (!profile?.me) return;
+    const before = profile;
+    setProfile({ ...profile, me: { ...profile.me, skin } });
+    postJson('/api/skin', { skin }).catch(() => setProfile(before));
+  };
+  const buy = async (skin: string) => {
+    if (!profile?.me) return;
+    try {
+      const { coins } = await postJson<{ coins: number }>('/api/buy', { skin });
+      haptic.win();
+      setProfile({ ...profile, me: { ...profile.me, coins, skin, owned: `${profile.me.owned}${skin},` } });
+    } catch {
+      /* balance changed elsewhere: reload */
+      getJson<Profile>('/api/me').then(setProfile, () => {});
+    }
+  };
   const create = (mode: Mode) => open(newRoomId(mode));
   const quick = async () => {
     setBusy(true);
@@ -126,6 +191,7 @@ export function Home({ open, onTop }: Props) {
             {T('leaderboard')}
           </button>
         </div>
+        {profile && <Shipyard p={profile} onUse={use} onBuy={buy} />}
         <p class="muted center-text lines-2">{T('tip')}</p>
         <div class="row center-row">
           {LANGS.map((l) => (
