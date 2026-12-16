@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { type GameView, type PlayerView, type Ship, canStartView, key, newRoomId, randomFleet, shipCells, validateFleet } from './game';
 import { Board } from './Board';
 import { useNow, useRoom } from './net';
-import { haptic, share } from './tg';
+import { askWriteAccess, haptic, share } from './tg';
 
 const MODE_TITLE = { duel: '⚔️ Duel', ffa: '💥 Free-for-all', teams: '🤝 Team battle' } as const;
 const TEAM_NAME = ['🔵 Blue', '🔴 Red'];
@@ -19,6 +19,7 @@ interface Props {
 export function RoomScreen({ room, refId, quick, practice, onHome, onNewRoom }: Props) {
   const { game, you, error, online, pings, send } = useRoom(room, refId);
   const botAdded = useRef(false);
+  useEffect(askWriteAccess, []);
 
   // Practice: add a bot right away. Quick match: fall back to a bot after 10 s alone.
   useEffect(() => {

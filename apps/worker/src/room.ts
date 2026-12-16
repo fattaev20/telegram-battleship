@@ -34,6 +34,9 @@ interface Card {
 interface Meta {
   roomId?: string;
   card?: Card;
+  /** Invites sent through inline mode / in-app sharing; edited live like the group card. */
+  inline?: string[];
+  inviter?: number;
   recorded?: boolean;
 }
 
@@ -69,6 +72,15 @@ export class Room extends DurableObject<Env> {
 
   async fetch(req: Request): Promise<Response> {
     const url = new URL(req.url);
+    if (url.pathname === '/inline') {
+      const { roomId, inlineMessageId, from } = (await req.json()) as { roomId: string; inlineMessageId: string; from: number };
+      if (!this.ensure(roomId)) return new Response('bad room', { status: 400 });
+      this.meta.inline = [...(this.meta.inline ?? []).filter((x) => x !== inlineMessageId), inlineMessageId].slice(-20);
+      this.meta.inviter ??= from;
+      await this.save();
+      this.ctx.waitUntil(this.updateCard());
+      return new Response('ok');
+    }
     if (url.pathname === '/init') {
       const { roomId, card } = (await req.json()) as { roomId: string; card: Card };
       if (!this.ensure(roomId)) return new Response('bad room', { status: 400 });
@@ -194,6 +206,7 @@ export class Room extends DurableObject<Env> {
     if (shouldAutoStart(g)) start(g, Date.now());
     advance(g, Date.now());
     if (prevPhase !== g.phase) cardChanged = true;
+    if (prevPhase === 'lobby' && g.phase !== 'lobby') this.ctx.waitUntil(this.notifyStart());
 
     if (g.phase === 'finished' && !this.meta.recorded) {
       this.meta.recorded = true;
@@ -249,19 +262,60 @@ export class Room extends DurableObject<Env> {
   // ---------- group chat lobby card ----------
 
   private joinLink(): string {
-    return appLink(this.env, roomPayload(this.meta.roomId!, this.meta.card?.inviter));
+    return appLink(this.env, roomPayload(this.meta.roomId!, this.meta.card?.inviter ?? this.meta.inviter));
+  }
+
+  /** Battle called: ping players who have the game closed, so they come back to place their ships. */
+  private async notifyStart(): Promise<void> {
+    const g = this.game!;
+    if (!this.env.BOT_TOKEN) return;
+    const others = (id: string) => g.players.filter((p) => p.id !== id).map((p) => esc(p.name));
+    await Promise.all(
+      g.players
+        .filter((p) => !p.bot && /^\d+$/.test(p.id) && this.ctx.getWebSockets(p.id).length === 0)
+        .map((p) =>
+          tg(this.env.BOT_TOKEN, 'sendMessage', {
+            chat_id: Number(p.id),
+            parse_mode: 'HTML',
+            text:
+              `⚓ <b>Your battle is starting!</b>\nAgainst ${others(p.id).join(', ')}.\n` +
+              (g.phase === 'placing' ? 'You have 30 seconds to place your ships.' : 'Shots are already flying, jump in!'),
+            reply_markup: { inline_keyboard: [[{ text: '⚔️ Join now', url: this.joinLink() }]] },
+          }),
+        ),
+    );
   }
 
   private async updateCard(): Promise<void> {
     const card = this.meta.card;
+    const inline = this.meta.inline ?? [];
     const g = this.game!;
-    if (!card || !this.env.BOT_TOKEN) return;
+    if ((!card && !inline.length) || !this.env.BOT_TOKEN) return;
     const modeName = g.mode === 'duel' ? '⚔️ Duel' : g.mode === 'teams' ? '🤝 Team battle' : '💥 Free-for-all';
-    const roster = g.players.map((p) => `${p.ready ? '✅' : '⏳'} ${esc(p.name)}`).join('\n') || '<i>Nobody yet</i>';
+    const medals = ['🥇', '🥈', '🥉'];
+    const roster =
+      [...g.players]
+        .sort((a, b) => (g.phase === 'finished' ? (a.place ?? 99) - (b.place ?? 99) : 0))
+        .map((p, i) => {
+          const icon =
+            g.phase === 'finished'
+              ? (medals[i] ?? `${i + 1}.`)
+              : g.phase === 'playing'
+                ? p.alive
+                  ? '🚢'
+                  : '☠️'
+                : p.ready
+                  ? '✅'
+                  : '⏳';
+          const team = g.mode === 'teams' ? (p.team === 0 ? '🔵 ' : '🔴 ') : '';
+          return `${icon} ${team}${esc(p.name)}`;
+        })
+        .join('\n') || '<i>Nobody yet. Be the first!</i>';
     let status: string;
     let button: string;
     if (g.phase === 'lobby') {
-      status = `${g.players.length}/${g.cfg.maxPlayers} joined`;
+      const open = g.cfg.maxPlayers - g.players.length;
+      status = `${g.players.length}/${g.cfg.maxPlayers} in · ${open} seat${open === 1 ? '' : 's'} left`;
       button = '⚓ Join battle';
     } else if (g.phase === 'placing') {
       status = 'Placing ships ⏱';
@@ -273,13 +327,15 @@ export class Room extends DurableObject<Env> {
       status = 'Battle over 🏁';
       button = '🔁 Rematch';
     }
-    await tg(this.env.BOT_TOKEN, 'editMessageText', {
-      chat_id: card.chatId,
-      message_id: card.messageId,
+    const body = {
       parse_mode: 'HTML',
       text: `<b>${modeName}</b> · ${status}\n\n${roster}`,
       reply_markup: { inline_keyboard: [[{ text: button, url: this.joinLink() }]] },
-    });
+    };
+    await Promise.all([
+      card && tg(this.env.BOT_TOKEN, 'editMessageText', { ...body, chat_id: card.chatId, message_id: card.messageId }),
+      ...inline.map((id) => tg(this.env.BOT_TOKEN, 'editMessageText', { ...body, inline_message_id: id })),
+    ]);
   }
 
   private async postResults(): Promise<void> {

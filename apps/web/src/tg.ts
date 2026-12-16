@@ -13,6 +13,7 @@ interface WebAppSDK {
     notificationOccurred(s: 'error' | 'success' | 'warning'): void;
   };
   isVersionAtLeast?(v: string): boolean;
+  requestWriteAccess?(cb?: (allowed: boolean) => void): void;
 }
 
 declare global {
@@ -87,4 +88,12 @@ export async function share(room: string, brag?: string): Promise<void> {
   const url = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(text)}`;
   if (WebApp) WebApp.openTelegramLink(url);
   else navigator.clipboard?.writeText(link);
+}
+
+/** Ask once for permission to message the player (needed for "your battle is starting" pings). */
+export function askWriteAccess(): void {
+  if (!WebApp?.requestWriteAccess || !WebApp.isVersionAtLeast?.('6.9')) return;
+  if (localStorage.getItem('wa')) return;
+  localStorage.setItem('wa', '1');
+  WebApp.requestWriteAccess();
 }

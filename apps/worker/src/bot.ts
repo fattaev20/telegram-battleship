@@ -93,6 +93,17 @@ export function makeBot(env: Env): Bot {
     await ctx.answerInlineQuery(results, { cache_time: 0, is_personal: true });
   });
 
+  // An invite card was posted somewhere: let its room keep it updated with who's in.
+  bot.on('chosen_inline_result', async (ctx) => {
+    const r = ctx.chosenInlineResult;
+    const roomId = /^(?:brag-)?([dft][A-Za-z0-9]{8})$/.exec(r.result_id)?.[1];
+    if (!roomId || !r.inline_message_id) return;
+    await env.ROOM.get(env.ROOM.idFromName(roomId)).fetch('https://room/inline', {
+      method: 'POST',
+      body: JSON.stringify({ roomId, inlineMessageId: r.inline_message_id, from: r.from.id }),
+    });
+  });
+
   bot.catch((err) => console.error('bot error', err.error));
   return bot;
 }
@@ -101,7 +112,7 @@ export async function setupBot(env: Env, origin: string): Promise<unknown> {
   const bot = new Bot(env.BOT_TOKEN);
   await bot.api.setWebhook(`${origin}/tg/${env.WEBHOOK_SECRET}`, {
     secret_token: env.WEBHOOK_SECRET,
-    allowed_updates: ['message', 'inline_query'],
+    allowed_updates: ['message', 'inline_query', 'chosen_inline_result'],
   });
   await bot.api.setMyCommands([
     { command: 'battle', description: 'Free-for-all lobby (3–6 players)' },
