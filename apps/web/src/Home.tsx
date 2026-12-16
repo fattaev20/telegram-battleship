@@ -100,7 +100,6 @@ function Shipyard({ p, onUse, onBuy }: { p: Profile; onUse: (skin: string) => vo
   };
 
   const earn: Array<[Key, string]> = [
-    ['earn_duel', '+1'],
     ['earn_group', '+2…5'],
     ['earn_friend', '+3'],
   ];
