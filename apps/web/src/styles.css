@@ -1007,45 +1007,6 @@ b {
   width: 18px;
   background: var(--accent);
 }
-.earn {
-  display: flex;
-  flex-direction: column;
-  border-radius: var(--r2);
-  background: var(--raised);
-  padding: var(--s1) var(--s3) var(--s2);
-}
-.earn .section-label {
-  padding: var(--s2) 0 var(--s1);
-}
-.earn-row {
-  height: 36px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--s2);
-  font-size: var(--t-sm);
-  border-bottom: 1px solid var(--line);
-}
-.earn-row:last-child {
-  border: 0;
-}
-.earn-row span {
-  min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.earn-row b {
-  flex: none;
-  color: var(--gold);
-  font-variant-numeric: tabular-nums;
-}
-.coins {
-  flex: none;
-  font-weight: 700;
-  color: var(--gold);
-  font-variant-numeric: tabular-nums;
-}
 .progress {
   height: 6px;
   border-radius: 3px;
@@ -1058,9 +1019,3 @@ b {
   background: var(--accent);
 }
 
-.big-coins {
-  font-size: var(--t-xl);
-}
-.big-coins.loss {
-  color: var(--hint);
-}

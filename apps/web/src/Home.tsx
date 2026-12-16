@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { type Mode, newRoomId } from './game';
-import { SKINS, START_COINS, type Key, type Skin, owns, skinOf } from '@battleship/shared';
+import { SKINS, type Key, type Skin, nextSkin, skinOf } from '@battleship/shared';
 import { getJson, haptic, invite, postJson } from './tg';
 import { LANGS, LANG_LABEL } from './game';
 import { T, lang, setLang } from './lang';
@@ -14,8 +14,6 @@ interface Stats {
   best_streak: number;
   referrals: number;
   skin: string | null;
-  coins: number;
-  owned: string;
 }
 
 interface Profile {
@@ -63,9 +61,10 @@ function StatsCard({ p }: { p: Profile }) {
   );
 }
 
-/** Ship designs bought with gold coins, plus how to earn more. A swipeable carousel, one design at a time. */
-function Shipyard({ p, onUse, onBuy }: { p: Profile; onUse: (skin: string) => void; onBuy: (skin: string) => Promise<void> }) {
-  const coins = p.me?.coins ?? START_COINS;
+/** Ship designs unlocked by invited friends. A swipeable carousel, one design at a time. */
+function Shipyard({ p, onUse }: { p: Profile; onUse: (skin: string) => void }) {
+  const friends = p.me?.referrals ?? 0;
+  const next = nextSkin(friends);
   const current = skinOf(p.me?.skin).id;
   const [note, setNote] = useState('');
   const [idx, setIdx] = useState(() => Math.max(0, SKINS.findIndex((s) => s.id === current)));
@@ -94,27 +93,21 @@ function Shipyard({ p, onUse, onBuy }: { p: Profile; onUse: (skin: string) => vo
     setNote('');
     haptic.tap();
     if (s.id === current) return;
-    if (owns(p.me?.owned, s.id)) return onUse(s.id);
-    if (coins < s.price) return setNote(T('need_more', { n: s.price - coins }));
-    await onBuy(s.id);
+    if (friends >= s.need) return onUse(s.id);
+    setNote(T('need_more', { n: s.need - friends }));
   };
-
-  const earn: Array<[Key, string]> = [
-    ['earn_group', '+2…5'],
-    ['earn_friend', '+3'],
-  ];
 
   return (
     <section class="card">
       <div class="row between">
         <span class="card-title">{T('fleet_colors')}</span>
-        <span class="coin-pill">🪙 {coins}</span>
+        <span class="coin-pill">👥 {friends}</span>
       </div>
       <p class="muted one-line">{T('design_hint')}</p>
 
       <div class="carousel" ref={track} onScroll={onScroll}>
         {SKINS.map((s) => {
-          const mine = owns(p.me?.owned, s.id);
+          const mine = friends >= s.need;
           const on = s.id === current;
           return (
             <div key={s.id} class={`slide ${on ? 'on' : ''}`}>
@@ -132,7 +125,7 @@ function Shipyard({ p, onUse, onBuy }: { p: Profile; onUse: (skin: string) => vo
                   </button>
                 ) : (
                   <button class="btn small gold" onClick={() => act(s)}>
-                    🪙 {s.price}
+                    🔒 👥 {s.need}
                   </button>
                 )}
               </div>
@@ -147,16 +140,19 @@ function Shipyard({ p, onUse, onBuy }: { p: Profile; onUse: (skin: string) => vo
       </div>
       {note && <p class="muted error center-text">{note}</p>}
 
-      <div class="earn">
-        <span class="section-label">{T('earn_title')}</span>
-        {earn.map(([k, v]) => (
-          <div class="earn-row" key={k}>
-            <span>{T(k)}</span>
-            <b>{v} 🪙</b>
+      {next ? (
+        <>
+          <div class="progress">
+            <span style={{ width: `${(100 * friends) / next.need}%` }} />
           </div>
-        ))}
-      </div>
-      <button class="btn tint wide" onClick={invite}>
+          <p class="muted lines-2">
+            {T('next_reward', { n: next.need - friends, skin: T(`skin_${next.id}` as Key) })}. {T('rewards_how')}
+          </p>
+        </>
+      ) : (
+        <p class="muted">{T('all_rewards')}</p>
+      )}
+      <button class="btn primary wide" onClick={invite}>
         {T('btn_invite')}
       </button>
     </section>
@@ -195,17 +191,6 @@ export function Home({ open, onTop, refId }: Props) {
     const before = profile;
     setProfile({ ...profile, me: { ...profile.me, skin } });
     postJson('/api/skin', { skin }).catch(() => setProfile(before));
-  };
-  const buy = async (skin: string) => {
-    if (!profile?.me) return;
-    try {
-      const { coins } = await postJson<{ coins: number }>('/api/buy', { skin });
-      haptic.win();
-      setProfile({ ...profile, me: { ...profile.me, coins, skin, owned: `${profile.me.owned}${skin},` } });
-    } catch {
-      /* balance changed elsewhere: reload */
-      getJson<Profile>('/api/me').then(setProfile, () => {});
-    }
   };
   const create = (mode: Mode) => open(newRoomId(mode));
   const quick = async () => {
@@ -246,7 +231,7 @@ export function Home({ open, onTop, refId }: Props) {
             {T('leaderboard')}
           </button>
         </div>
-        {profile && <Shipyard p={profile} onUse={use} onBuy={buy} />}
+        {profile && <Shipyard p={profile} onUse={use} />}
         <p class="muted center-text lines-2">{T('tip')}</p>
         <div class="row center-row">
           {LANGS.map((l) => (

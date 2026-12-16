@@ -1,4 +1,4 @@
-import { DESIGN_PRICE, type Game, INVITE_COINS, START_COINS, coinDelta, skinById } from '@battleship/shared';
+import { type Game, skinById } from '@battleship/shared';
 import type { TgUser } from './auth';
 import { displayName } from './auth';
 
@@ -16,31 +16,15 @@ export async function ensureUser(db: D1Database, u: TgUser, ref?: number): Promi
     .run();
 }
 
-/** Puts a design on. Returns false if it is unknown or not owned. */
+/** Puts a design on. Returns false if it is unknown or still locked. */
 export async function setSkin(db: D1Database, id: number, skin: string): Promise<boolean> {
   const s = skinById(skin);
   if (!s) return false;
   const r = await db
-    .prepare(`UPDATE users SET skin = ?2 WHERE id = ?1 AND (?3 = 0 OR instr(owned, ',' || ?2 || ',') > 0)`)
-    .bind(id, s.id, s.price)
+    .prepare('UPDATE users SET skin = ?2 WHERE id = ?1 AND referrals >= ?3')
+    .bind(id, s.id, s.need)
     .run();
   return r.meta.changes > 0;
-}
-
-/** Buys a design for coins and puts it on. Returns the new balance, or an error. */
-export async function buySkin(db: D1Database, id: number, skin: string): Promise<{ coins: number } | { error: string }> {
-  const s = skinById(skin);
-  if (!s || s.price === 0) return { error: 'unknown' };
-  const r = await db
-    .prepare(
-      `UPDATE users SET coins = coins - ?3, owned = owned || ?2 || ',', skin = ?2
-       WHERE id = ?1 AND coins >= ?3 AND instr(owned, ',' || ?2 || ',') = 0`,
-    )
-    .bind(id, s.id, DESIGN_PRICE)
-    .run();
-  if (!r.meta.changes) return { error: 'coins' };
-  const u = await db.prepare('SELECT coins FROM users WHERE id = ?1').bind(id).first<{ coins: number }>();
-  return { coins: u?.coins ?? 0 };
 }
 
 export async function getSkin(db: D1Database, id: number): Promise<string | undefined> {
@@ -56,7 +40,7 @@ export interface Credit {
   referrals: number;
 }
 
-/** Records a finished game. Returns inviters credited by it (for "+3 coins" messages). */
+/** Records a finished game. Returns inviters credited by it (for "your friend played" messages). */
 export async function recordGame(
   db: D1Database,
   g: Game,
@@ -95,12 +79,10 @@ export async function recordGame(
           `WITH fresh AS (
              SELECT referred_by AS r FROM users
              WHERE id IN (SELECT value FROM json_each(?1)) AND games = 0 AND referred_by IS NOT NULL)
-           UPDATE users SET
-             referrals = referrals + (SELECT COUNT(*) FROM fresh WHERE r = users.id),
-             coins = coins + ?2 * (SELECT COUNT(*) FROM fresh WHERE r = users.id)
+           UPDATE users SET referrals = referrals + (SELECT COUNT(*) FROM fresh WHERE r = users.id)
            WHERE id IN (SELECT r FROM fresh)`,
         )
-        .bind(JSON.stringify(ids), INVITE_COINS),
+        .bind(JSON.stringify(ids)),
     );
   }
   for (const p of g.players) {
@@ -108,15 +90,13 @@ export async function recordGame(
     const id = Number(p.id);
     if (!Number.isSafeInteger(id)) continue;
     const win = p.team === g.winnerTeam ? 1 : 0;
-    const delta = coinDelta(g.mode, g.players.length, !!win);
     stmts.push(
       db
         .prepare(
-          `INSERT INTO users (id, name, games, wins, shots, hits, streak, best_streak, last_day, coins)
-           VALUES (?1, ?2, 1, ?3, ?4, ?5, 1, 1, ?6, MAX(0, ?9 + ?8))
+          `INSERT INTO users (id, name, games, wins, shots, hits, streak, best_streak, last_day)
+           VALUES (?1, ?2, 1, ?3, ?4, ?5, 1, 1, ?6)
            ON CONFLICT(id) DO UPDATE SET
              name = excluded.name,
-             coins = MAX(0, coins + ?8),
              games = games + 1,
              wins = wins + excluded.wins,
              shots = shots + excluded.shots,
@@ -125,7 +105,7 @@ export async function recordGame(
              best_streak = MAX(best_streak, CASE WHEN last_day = ?6 THEN streak WHEN last_day = ?7 THEN streak + 1 ELSE 1 END),
              last_day = ?6`,
         )
-        .bind(id, p.name, win, p.shots, p.hits, today, yesterday, delta, START_COINS),
+        .bind(id, p.name, win, p.shots, p.hits, today, yesterday),
     );
     if (chat) {
       stmts.push(
@@ -179,8 +159,6 @@ export interface Stats {
   best_streak: number;
   referrals: number;
   skin: string | null;
-  coins: number;
-  owned: string;
 }
 
 export async function getStats(db: D1Database, id: number): Promise<Stats | null> {

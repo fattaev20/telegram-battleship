@@ -378,13 +378,3 @@ describe('rematch invites', () => {
   });
 });
 
-import { coinDelta } from '../src/coins';
-describe('coins', () => {
-  it('pays by mode and player count', () => {
-    expect(coinDelta('duel', 2, true)).toBe(0);
-    expect(coinDelta('ffa', 3, true)).toBe(2);
-    expect(coinDelta('ffa', 6, true)).toBe(5);
-    expect(coinDelta('teams', 4, true)).toBe(3);
-    expect(coinDelta('ffa', 6, false)).toBe(0);
-  });
-});

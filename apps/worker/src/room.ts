@@ -12,7 +12,8 @@ import {
   type Key,
   type Lang,
   langOf,
-  INVITE_COINS,
+  SKINS,
+  nextSkin,
   skinById,
   modeName,
   t,
@@ -355,16 +356,26 @@ export class Room extends DurableObject<Env> {
     if (cardChanged) this.ctx.waitUntil(this.updateCard());
   }
 
-  /** Tells inviters their friend played and they earned coins. */
+  /** Tells inviters their friend played, and when that unlocks a new ship design. */
   private async thankInviters(credits: Credit[]): Promise<void> {
     const g = this.game!;
     for (const c of credits) {
       const L = this.langFor(String(c.friend));
       const friend = g.players.find((p) => p.id === String(c.friend))?.name ?? '';
+      const unlocked = SKINS.find((s) => s.need === c.referrals);
+      const next = nextSkin(c.referrals);
+      const text =
+        t(L, 'friend_played', { name: esc(friend), n: c.referrals }) +
+        '\n' +
+        (unlocked
+          ? t(L, 'reward_unlocked', { skin: t(L, `skin_${unlocked.id}` as Key) })
+          : next
+            ? t(L, 'next_reward', { n: next.need - c.referrals, skin: t(L, `skin_${next.id}` as Key) })
+            : '');
       await tg(this.env.BOT_TOKEN, 'sendMessage', {
         chat_id: c.inviter,
         parse_mode: 'HTML',
-        text: t(L, 'invite_paid', { name: esc(friend), n: INVITE_COINS }),
+        text,
         reply_markup: { inline_keyboard: [[{ text: t(L, 'btn_play'), url: appLink(this.env) }]] },
       }).catch(() => {});
     }
