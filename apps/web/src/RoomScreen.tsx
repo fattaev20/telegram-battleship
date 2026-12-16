@@ -603,11 +603,11 @@ function Results({
                 ? T('team_wins', { team: TEAM[game.winnerTeam ?? 0].name })
                 : T('defeated')}
         </h2>
-        {me && game.players.filter((p) => !p.bot).length >= 2 && (
-          <span class={`coins big-coins ${won ? '' : 'loss'}`}>
+        {me && won && game.players.filter((p) => !p.bot).length >= 2 && (
+          <span class="coins big-coins">
             {(() => {
               const d = coinDelta(game.mode, game.players.length, won);
-              return T('coins_change', { n: d > 0 ? `+${d}` : `−${-d}` });
+              return T('coins_change', { n: `+${d}` });
             })()}
           </span>
         )}

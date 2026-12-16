@@ -385,6 +385,6 @@ describe('coins', () => {
     expect(coinDelta('ffa', 3, true)).toBe(2);
     expect(coinDelta('ffa', 6, true)).toBe(5);
     expect(coinDelta('teams', 4, true)).toBe(3);
-    expect(coinDelta('ffa', 6, false)).toBe(-1);
+    expect(coinDelta('ffa', 6, false)).toBe(0);
   });
 });
