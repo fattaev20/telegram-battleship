@@ -12,7 +12,7 @@ import {
   type Key,
   type Lang,
   langOf,
-  SKINS,
+  INVITE_COINS,
   skinById,
   modeName,
   t,
@@ -355,15 +355,16 @@ export class Room extends DurableObject<Env> {
     if (cardChanged) this.ctx.waitUntil(this.updateCard());
   }
 
-  /** Tells an inviter when their friends' games unlock a new fleet colour. */
+  /** Tells inviters their friend played and they earned coins. */
   private async thankInviters(credits: Credit[]): Promise<void> {
+    const g = this.game!;
     for (const c of credits) {
-      const skin = SKINS.find((s) => s.need === c.referrals);
-      if (!skin) continue;
       const L = this.langFor(String(c.friend));
+      const friend = g.players.find((p) => p.id === String(c.friend))?.name ?? '';
       await tg(this.env.BOT_TOKEN, 'sendMessage', {
         chat_id: c.inviter,
-        text: t(L, 'reward_unlocked', { skin: t(L, `skin_${skin.id}` as Key) }),
+        parse_mode: 'HTML',
+        text: t(L, 'invite_paid', { name: esc(friend), n: INVITE_COINS }),
         reply_markup: { inline_keyboard: [[{ text: t(L, 'btn_play'), url: appLink(this.env) }]] },
       }).catch(() => {});
     }

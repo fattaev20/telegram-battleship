@@ -12,7 +12,7 @@ import {
   validateFleet,
 } from './game';
 import { Board, type Fx } from './Board';
-import { skinOf } from '@battleship/shared';
+import { coinDelta, skinOf } from '@battleship/shared';
 import { useNow, useRoom } from './net';
 import { askWriteAccess, haptic, share } from './tg';
 import { T, TE, lang } from './lang';
@@ -603,6 +603,14 @@ function Results({
                 ? T('team_wins', { team: TEAM[game.winnerTeam ?? 0].name })
                 : T('defeated')}
         </h2>
+        {me && game.players.filter((p) => !p.bot).length >= 2 && (
+          <span class={`coins big-coins ${won ? '' : 'loss'}`}>
+            {(() => {
+              const d = coinDelta(game.mode, game.players.length, won);
+              return T('coins_change', { n: d > 0 ? `+${d}` : `−${-d}` });
+            })()}
+          </span>
+        )}
       </section>
       <section class="card">
         <ul class="roster">

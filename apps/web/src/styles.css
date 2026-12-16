@@ -944,19 +944,31 @@ b {
   box-shadow: 0 0 0 2px var(--accent);
 }
 .ship-card.locked img {
-  filter: grayscale(1) brightness(0.45);
+  filter: saturate(0.6) brightness(0.8);
 }
-.ship-card.locked .ship-name {
-  color: var(--hint);
-}
-.lock {
-  position: absolute;
-  top: 35%;
-  left: 0;
-  right: 0;
-  text-align: center;
+.ship-action {
+  margin: auto 6px 6px;
+  height: 28px;
+  line-height: 28px;
+  border-radius: 999px;
+  font-size: var(--t-xs);
   font-weight: 700;
-  font-size: var(--t-sm);
+  background: var(--tint);
+  color: var(--accent);
+}
+.ship-action.on {
+  background: var(--accent);
+  color: var(--accent-text);
+}
+.ship-action.buy {
+  background: color-mix(in srgb, var(--gold) 22%, var(--bg2));
+  color: var(--gold);
+}
+.coins {
+  flex: none;
+  font-weight: 700;
+  color: var(--gold);
+  font-variant-numeric: tabular-nums;
 }
 .progress {
   height: 6px;
@@ -968,4 +980,11 @@ b {
   display: block;
   height: 100%;
   background: var(--accent);
+}
+
+.big-coins {
+  font-size: var(--t-xl);
+}
+.big-coins.loss {
+  color: var(--hint);
 }

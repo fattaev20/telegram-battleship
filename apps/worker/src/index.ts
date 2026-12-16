@@ -3,7 +3,7 @@ import { langOf, modeFromRoomId } from '@battleship/shared';
 import { displayName, verifyInitData } from './auth';
 import { bragArticle, challengeArticle, inviteArticle, makeBot, setupBot } from './bot';
 import { tg } from './tg';
-import { ensureUser, getProfile, getSkin, getStory, saveStory, setSkin, topGroups, topPlayers } from './db';
+import { buySkin, ensureUser, getProfile, getSkin, getStory, saveStory, setSkin, topGroups, topPlayers } from './db';
 import type { Env } from './env';
 
 export { Room } from './room';
@@ -112,6 +112,11 @@ export default {
           if (Number(req.headers.get('content-length') ?? 0) > 1_500_000) return json({ error: 'too big' }, 413);
           const id = await saveStory(env.DB, user.id, await req.arrayBuffer());
           return id ? json({ url: `${url.origin}/story/${id}.jpg` }) : json({ error: 'bad image' }, 400);
+        }
+        case '/api/buy': {
+          if (req.method !== 'POST') return json({ error: 'method' }, 405);
+          const r = await buySkin(env.DB, user.id, url.searchParams.get('skin') ?? '');
+          return 'error' in r ? json(r, 400) : json(r);
         }
         case '/api/skin': {
           if (req.method !== 'POST') return json({ error: 'method' }, 405);
