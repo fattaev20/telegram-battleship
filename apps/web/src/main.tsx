@@ -4,6 +4,7 @@ import { Home, Top } from './Home';
 import { RoomScreen } from './RoomScreen';
 import { init, parseStart } from './tg';
 import './styles.css';
+import { unlockAudio } from './sound';
 
 type Route =
   | { name: 'home'; ref?: string }
@@ -34,4 +35,5 @@ function App() {
 }
 
 init();
+unlockAudio();
 render(<App />, document.getElementById('app')!);

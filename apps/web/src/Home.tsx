@@ -4,6 +4,7 @@ import { SKINS, type Key, type Skin, nextSkin, skinOf } from '@battleship/shared
 import { getJson, haptic, invite, postJson } from './tg';
 import { LANGS, LANG_LABEL } from './game';
 import { T, lang, setLang } from './lang';
+import { isMuted, setMuted, sfx } from './sound';
 
 interface Stats {
   games: number;
@@ -181,6 +182,7 @@ function Option({ label, sub, onClick }: { label: string; sub: string; onClick: 
 }
 
 export function Home({ open, onTop, refId }: Props) {
+  const [soundOn, setSoundOn] = useState(!isMuted());
   const [profile, setProfile] = useState<Profile | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
@@ -239,6 +241,18 @@ export function Home({ open, onTop, refId }: Props) {
               {LANG_LABEL[l]}
             </button>
           ))}
+          <button
+            class="btn small"
+            aria-label={T(soundOn ? 'sound_off' : 'sound_on')}
+            title={T(soundOn ? 'sound_off' : 'sound_on')}
+            onClick={() => {
+              setMuted(soundOn);
+              setSoundOn(!soundOn);
+              if (!soundOn) setTimeout(() => sfx.hit(), 0);
+            }}
+          >
+            {soundOn ? '🔊' : '🔇'}
+          </button>
         </div>
       </div>
     </div>

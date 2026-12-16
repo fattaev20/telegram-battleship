@@ -17,6 +17,7 @@ import { useNow, useRoom } from './net';
 import { askWriteAccess, haptic, share } from './tg';
 import { T, TE, lang } from './lang';
 import { canStory, shareStory } from './story';
+import { sfx } from './sound';
 
 const TEAM = [
   { name: T('team_blue'), cls: 'team-blue' },
@@ -378,14 +379,33 @@ function FleetEditor({ game, me, send }: { game: GameView; me: PlayerView; send:
 
 // ---------- battles ----------
 
-function useHitFeedback(game: GameView, boardId?: string) {
-  const last = useRef('');
+/** Haptics and sounds for shots, your turn and the last seconds of it. */
+function useBattleFeedback(game: GameView, me: PlayerView | undefined, myTurn: boolean, secs: number) {
+  const evKey = (e?: (typeof game.events)[number]) => (e ? `${game.events.length}:${e.by}:${e.target}:${e.x}:${e.y}:${e.at ?? ''}` : '');
+  const last = useRef(evKey(game.events[0]));
   useEffect(() => {
-    const sig = JSON.stringify(game.events);
-    if (sig === last.current) return;
-    last.current = sig;
-    if (game.events.some((e) => e.target === boardId && e.result !== 'miss')) haptic.hit();
+    const ev = game.events[0];
+    const k = evKey(ev);
+    if (!ev || k === last.current) return;
+    last.current = k;
+    const hurt = ev.target === me?.id || (game.mode === 'teams' && game.players.find((p) => p.id === ev.target)?.team === me?.team);
+    if (hurt && ev.result !== 'miss') haptic.hit();
+    const land = () => (ev.result === 'sunk' || ev.eliminated ? sfx.sunk() : ev.result === 'hit' ? sfx.hit() : sfx.miss());
+    // Your own cannon already fired on tap; others' shots fire first, then land.
+    if (ev.by === me?.id) land();
+    else {
+      sfx.fire();
+      setTimeout(land, 180);
+    }
   }, [game.events]);
+  const wasMine = useRef(myTurn);
+  useEffect(() => {
+    if (myTurn && !wasMine.current) sfx.turn();
+    wasMine.current = myTurn;
+  }, [myTurn]);
+  useEffect(() => {
+    if (myTurn && secs > 0 && secs <= 5) sfx.tick();
+  }, [secs, myTurn]);
 }
 
 /** Latest shot's hit effect, for the board it landed on (shooter's design emoji). */
@@ -399,11 +419,11 @@ function fxFor(game: GameView, boardId?: string): Fx | undefined {
 function TurnBattle({ game, me, send }: { game: GameView; me?: PlayerView; send: Send }) {
   const now = useNow();
   const mine = holderOf(game, me);
-  useHitFeedback(game, mine?.id);
   const myTeam = me?.team ?? 0;
   const enemy = game.mode === 'teams' ? captain(game, 1 - myTeam) : game.players.find((p) => p.id !== me?.id);
   const secs = Math.max(0, Math.ceil((game.deadline - now) / 1000));
   const myTurn = !!me && game.turn === me.id;
+  useBattleFeedback(game, me, myTurn, secs);
   const shooter = game.players.find((p) => p.id === game.turn);
 
   const lastShots = useMemo(
@@ -447,7 +467,7 @@ function TurnBattle({ game, me, send }: { game: GameView; me?: PlayerView; send:
             fx={fxFor(game, enemy.id)}
             marks={enemy.marks}
             focus={lastShots}
-            onCell={myTurn ? (x, y) => (haptic.tap(), send({ t: 'fire', shot: { target: enemy.id, x, y } })) : undefined}
+            onCell={myTurn ? (x, y) => (haptic.tap(), sfx.fire(), send({ t: 'fire', shot: { target: enemy.id, x, y } })) : undefined}
             dim={!myTurn}
           />
         </section>
@@ -487,9 +507,9 @@ function TeamOrder({ game }: { game: GameView }) {
 /** Battle Royale: one map split into a zone per player. */
 function RoyaleBattle({ game, me, send }: { game: GameView; me?: PlayerView; send: Send }) {
   const now = useNow();
-  useHitFeedback(game, me?.id);
   const myTurn = !!me && me.alive && game.turn === me.id;
   const secs = Math.max(0, Math.ceil((game.deadline - now) / 1000));
+  useBattleFeedback(game, me, myTurn, secs);
   const shooter = game.players.find((p) => p.id === game.turn);
   const ev = game.events[0];
 
@@ -535,7 +555,7 @@ function RoyaleBattle({ game, me, send }: { game: GameView; me?: PlayerView; sen
                 fx={fxFor(game, p.id)}
                 marks={p.marks}
                 focus={focus}
-                onCell={canFire ? (x, y) => (haptic.tap(), send({ t: 'fire', shot: { target: p.id, x, y } })) : undefined}
+                onCell={canFire ? (x, y) => (haptic.tap(), sfx.fire(), send({ t: 'fire', shot: { target: p.id, x, y } })) : undefined}
                 dim={!canFire && !mine}
               />
             </section>
@@ -566,7 +586,10 @@ function Results({
   const now = useNow(500);
   const won = !!me && me.team === game.winnerTeam;
   useEffect(() => {
-    if (me) (won ? haptic.win : haptic.lose)();
+    if (me) {
+      (won ? haptic.win : haptic.lose)();
+      (won ? sfx.win : sfx.lose)();
+    }
   }, []);
   const ranked = [...game.players].sort((a, b) => (a.place ?? 99) - (b.place ?? 99));
   const medals = ['🥇', '🥈', '🥉'];
