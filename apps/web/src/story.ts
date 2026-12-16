@@ -75,7 +75,7 @@ function draw(game: GameView, me: PlayerView, won: boolean): HTMLCanvasElement {
   const stats: Array<[string, string]> = [
     [`🎯 ${acc}%`, T('t_accuracy')],
     [`💥 ${me.hits}`, T('story_hits')],
-    [`🔫 ${me.shots}`, T('story_shots')],
+    [`💣 ${me.shots}`, T('story_shots')],
   ];
   const sy = y0 + size + 170;
   stats.forEach(([v, l], i) => {
