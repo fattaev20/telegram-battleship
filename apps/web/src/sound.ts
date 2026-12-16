@@ -222,12 +222,12 @@ export const sfx = {
     burst(c, { at: 0.6, dur: 1.2, vol: 0.22, type: 'bandpass', from: 900, to: 250, q: 0.6 });
     bell(c, 196, 0.5, 0.12, 2.2);
   },
-  /** Ship's bell: your turn. */
+  /** Your turn: a soft, low two-note lute pluck. Gentle, not a ring. */
   turn() {
     const c = audio();
     if (!c) return;
-    bell(c, 784, 0, 0.13, 1.2);
-    bell(c, 784, 0.22, 0.1, 1.2);
+    lute(c, 294, 0, 0.5, 0.07);
+    lute(c, 392, 0.12, 0.6, 0.06);
   },
   /** Wooden tock in the last seconds. */
   tick() {
