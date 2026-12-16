@@ -300,7 +300,15 @@ function FleetEditor({ game, me, send }: { game: GameView; me: PlayerView; send:
     }
     if (hit === sel) {
       const s = fleet[sel];
-      if (tryFleet(fleet.map((f, i) => (i === sel ? { ...s, vertical: !s.vertical } : f)))) setSel(null);
+      // Rotate in place, nudged back inside the board near the edges.
+      const v = !s.vertical;
+      const r = {
+        ...s,
+        vertical: v,
+        x: Math.min(s.x, v ? game.cfg.size - 1 : game.cfg.size - s.len),
+        y: Math.min(s.y, v ? game.cfg.size - s.len : game.cfg.size - 1),
+      };
+      if (tryFleet(fleet.map((f, i) => (i === sel ? r : f)))) setSel(null);
       return;
     }
     if (hit >= 0) {

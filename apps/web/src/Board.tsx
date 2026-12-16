@@ -24,13 +24,13 @@ export function Board({ size, ships = [], marks = {}, focus, colors, open, onCel
       const k = key(x, y);
       const m = marks[k];
       const own = shipAt.has(k);
-      const tappable = !!onCell && (open ? open.has(k) : !m && !own);
+      const tappable = !!onCell && (open ? open.has(k) : !m);
       const cls = [
         'cell',
         own && 'ship',
         m,
         focus?.has(k) && 'focus',
-        tappable && 'live',
+        tappable && !own && 'live',
       ]
         .filter(Boolean)
         .join(' ');
