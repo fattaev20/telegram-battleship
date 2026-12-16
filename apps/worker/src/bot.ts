@@ -61,13 +61,14 @@ export function makeBot(env: Env): Bot {
       reply_markup: new InlineKeyboard().url(t(L, 'btn_join'), link),
     });
     const title = 'title' in ctx.chat ? ctx.chat.title : undefined;
+    const isPublic = 'username' in ctx.chat && !!ctx.chat.username;
     const stub = env.ROOM.get(env.ROOM.idFromName(roomId));
     await stub.fetch('https://room/init', {
       method: 'POST',
       body: JSON.stringify({
         roomId,
         lang: L,
-        card: { chatId: ctx.chat.id, messageId: msg.message_id, title, inviter: ctx.from.id },
+        card: { chatId: ctx.chat.id, messageId: msg.message_id, title, inviter: ctx.from.id, public: isPublic },
       }),
     });
   };
@@ -86,6 +87,9 @@ export function makeBot(env: Env): Bot {
   bot.command('board', async (ctx) => {
     const L = langCtx(ctx);
     if (ctx.chat.type === 'private') return ctx.reply(t(L, 'board_private'));
+    // Only group admins may (re)post and pin the scoreboard.
+    const member = ctx.from && (await ctx.getChatMember(ctx.from.id).catch(() => null));
+    if (!member || (member.status !== 'administrator' && member.status !== 'creator')) return ctx.reply(t(L, 'admins_only'));
     await refreshBoard(env, ctx.chat.id, 'title' in ctx.chat ? ctx.chat.title : undefined, true, L);
   });
 

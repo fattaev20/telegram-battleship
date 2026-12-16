@@ -18,7 +18,7 @@ async function hmac(key: ArrayBuffer | Uint8Array, data: string): Promise<ArrayB
 const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
 
 /** Validates Telegram Mini App initData (https://core.telegram.org/bots/webapps#validating-data-received-via-the-mini-app). */
-export async function verifyInitData(initData: string, env: Env, maxAgeSec = 7 * 86400): Promise<TgUser | null> {
+export async function verifyInitData(initData: string, env: Env, maxAgeSec = 86400): Promise<TgUser | null> {
   if (env.DEV === '1' && initData.startsWith('dev:')) {
     const [, id, name] = initData.split(':');
     return { id: Number(id) || 1, first_name: name || 'Dev' };

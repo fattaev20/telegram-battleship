@@ -11,19 +11,28 @@ export { Matchmaker } from './matchmaker';
 
 const json = (data: unknown, status = 200) => Response.json(data, { status });
 
+/** Constant-time string comparison for secrets. */
+function safeEqual(a: string, b: string): boolean {
+  const ea = new TextEncoder().encode(a);
+  const eb = new TextEncoder().encode(b);
+  if (ea.length !== eb.length) return false;
+  return crypto.subtle.timingSafeEqual(ea, eb);
+}
+
 export default {
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(req.url);
     const path = url.pathname;
 
     if (path.startsWith('/tg/')) {
-      if (path !== `/tg/${env.WEBHOOK_SECRET}`) return new Response('forbidden', { status: 403 });
+      if (!safeEqual(path, `/tg/${env.WEBHOOK_SECRET}`)) return new Response('forbidden', { status: 403 });
       return webhookCallback(makeBot(env), 'cloudflare-mod', { secretToken: env.WEBHOOK_SECRET })(req);
     }
 
     // One-time setup: open https://<worker>/setup?key=<WEBHOOK_SECRET> after deploying.
     if (path === '/setup') {
-      if (url.searchParams.get('key') !== env.WEBHOOK_SECRET) return new Response('forbidden', { status: 403 });
+      if (req.method !== 'POST' || !safeEqual(url.searchParams.get('key') ?? '', env.WEBHOOK_SECRET))
+        return new Response('forbidden', { status: 403 });
       return json(await setupBot(env, url.origin));
     }
 
@@ -51,7 +60,12 @@ export default {
           // Prepared message for WebApp.shareMessage(): the Mini App stays open while the user picks a chat.
           const room = url.searchParams.get('room') ?? '';
           if (!modeFromRoomId(room)) return json({ error: 'bad room' }, 400);
-          const brag = url.searchParams.get('brag')?.split(':').map(Number);
+          // Clamp the bragging numbers to something a real game can produce.
+          const brag = url.searchParams
+            .get('brag')
+            ?.split(':')
+            .map((n) => Math.max(0, Math.min(1000, Math.floor(Number(n)) || 0)));
+          if (brag) brag[1] = Math.min(brag[1], brag[0]);
           const result = brag
             ? bragArticle(env, room, user, brag[0] || 0, brag[1] || 0, brag[2] === 1, langOf(url.searchParams.get('lang') || user.language_code))
             : challengeArticle(env, room, user, langOf(url.searchParams.get('lang') || user.language_code));
@@ -67,8 +81,12 @@ export default {
         case '/api/me':
           return json(await getProfile(env.DB, user.id));
         case '/api/top': {
+          // No Telegram ids leave the server: only names, counts and whether a row is you.
           const [players, groups] = await Promise.all([topPlayers(env.DB), topGroups(env.DB)]);
-          return json({ players, groups });
+          return json({
+            players: players.map((p) => ({ name: p.name, wins: p.wins, games: p.games, me: p.id === user.id })),
+            groups,
+          });
         }
       }
       return json({ error: 'not found' }, 404);

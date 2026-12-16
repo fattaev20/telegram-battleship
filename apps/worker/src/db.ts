@@ -16,8 +16,21 @@ export async function ensureUser(db: D1Database, u: TgUser, ref?: number): Promi
   }
 }
 
-export async function recordGame(db: D1Database, g: Game, chat?: { chatId: number; title?: string }): Promise<void> {
+export async function recordGame(
+  db: D1Database,
+  g: Game,
+  chat?: { chatId: number; title?: string; public?: boolean },
+): Promise<void> {
   const now = Date.now();
+  // Games against bots only (practice, bot-filled lobbies) don't count: no farming wins for the leaderboard.
+  const humans = g.players.filter((p) => !p.bot).length;
+  if (humans < 2) {
+    await db
+      .prepare('INSERT INTO daily_stats (day, battles) VALUES (?1, 1) ON CONFLICT(day) DO UPDATE SET battles = battles + 1')
+      .bind(day(now))
+      .run();
+    return;
+  }
   const today = day(now);
   const yesterday = day(now - 86_400_000);
   const stmts: D1PreparedStatement[] = [];
@@ -58,10 +71,10 @@ export async function recordGame(db: D1Database, g: Game, chat?: { chatId: numbe
     stmts.push(
       db
         .prepare(
-          `INSERT INTO groups (chat_id, title, games) VALUES (?1, ?2, 1)
-           ON CONFLICT(chat_id) DO UPDATE SET games = games + 1, title = excluded.title`,
+          `INSERT INTO groups (chat_id, title, games, public) VALUES (?1, ?2, 1, ?3)
+           ON CONFLICT(chat_id) DO UPDATE SET games = games + 1, title = excluded.title, public = excluded.public`,
         )
-        .bind(chat.chatId, chat.title ?? null),
+        .bind(chat.chatId, chat.title ?? null, chat.public ? 1 : 0),
     );
   }
   if (stmts.length) {
@@ -97,7 +110,7 @@ export async function topPlayers(db: D1Database, limit = 20) {
   const r = await db
     .prepare('SELECT id, name, wins, games, best_streak FROM users WHERE games > 0 ORDER BY wins DESC, games ASC LIMIT ?1')
     .bind(limit)
-    .all();
+    .all<{ id: number; name: string; wins: number; games: number; best_streak: number }>();
   return r.results;
 }
 
@@ -113,8 +126,12 @@ export async function topInGroup(db: D1Database, chatId: number, limit = 10) {
 }
 
 export async function topGroups(db: D1Database, limit = 20) {
-  const r = await db.prepare('SELECT chat_id, title, games FROM groups ORDER BY games DESC LIMIT ?1').bind(limit).all();
-  return r.results;
+  // Private groups stay anonymous on the global list.
+  const r = await db
+    .prepare('SELECT title, games, public FROM groups ORDER BY games DESC LIMIT ?1')
+    .bind(limit)
+    .all<{ title: string | null; games: number; public: number }>();
+  return r.results.map((g) => ({ title: g.public ? (g.title ?? '') : null, games: g.games }));
 }
 
 export interface Profile {

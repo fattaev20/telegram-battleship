@@ -43,7 +43,7 @@ apps/web          Preact + Vite Mini App (served by the same Worker)
    # existing databases created before the scoreboard: npx wrangler d1 execute battleship --remote --file=migrations/0002_board.sql
    ```
 5. **Deploy** (from repo root): `VITE_BOT_USERNAME=<bot> VITE_APP_SHORT_NAME=play npm run deploy`. Note the `https://telegram-battleship.<you>.workers.dev` URL.
-6. **Wire up**: set that URL as the Mini App URL in BotFather (`/myapps` → Edit Web App URL), then open `https://<worker-url>/setup?key=<WEBHOOK_SECRET>` once to register the webhook and commands.
+6. **Wire up**: set that URL as the Mini App URL in BotFather (`/myapps` → Edit Web App URL), then run `curl -X POST "https://<worker-url>/setup?key=<WEBHOOK_SECRET>"` once to register the webhook and commands.
 
 ## Local development
 ```sh

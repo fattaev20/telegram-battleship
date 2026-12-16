@@ -18,7 +18,8 @@ CREATE TABLE IF NOT EXISTS groups (
   chat_id INTEGER PRIMARY KEY,
   title TEXT,
   games INTEGER NOT NULL DEFAULT 0,
-  board_msg INTEGER
+  board_msg INTEGER,
+  public INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS groups_games ON groups (games DESC);
 

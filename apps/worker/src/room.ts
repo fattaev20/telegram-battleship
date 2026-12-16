@@ -43,6 +43,8 @@ interface Card {
   messageId: number;
   title?: string;
   inviter?: number;
+  /** Public group (has a @username): its title may appear on the global leaderboard. */
+  public?: boolean;
 }
 
 interface Meta {
@@ -67,6 +69,36 @@ interface Attachment {
   id: string;
   name: string;
   lang?: Lang;
+}
+
+const isInt = (v: unknown) => Number.isInteger(v) && (v as number) >= 0 && (v as number) < 64;
+
+/** Rejects malformed client messages before they reach the game rules. */
+function validMsg(m: unknown): m is ClientMsg {
+  if (!m || typeof m !== 'object') return false;
+  const x = m as Record<string, unknown>;
+  switch (x.t) {
+    case 'fleet':
+      return Array.isArray(x.ships) && x.ships.length <= 20;
+    case 'fire': {
+      const s = x.shot as Record<string, unknown> | undefined;
+      return !!s && typeof s === 'object' && isInt(s.x) && isInt(s.y) && (s.target === undefined || typeof s.target === 'string');
+    }
+    case 'kick':
+      return typeof x.id === 'string' && x.id.length < 64;
+    case 'rematchAnswer':
+      return typeof x.yes === 'boolean';
+    case 'unready':
+    case 'ready':
+    case 'start':
+    case 'addBot':
+    case 'extend':
+    case 'rematch':
+    case 'leave':
+      return true;
+    default:
+      return false;
+  }
 }
 
 /** How often chat cards refresh their countdown (Telegram allows ~20 edits/min per group). */
@@ -162,16 +194,32 @@ export class Room extends DurableObject<Env> {
     return new Response(null, { status: 101, webSocket: client });
   }
 
+  /** Token bucket per connection (in memory; resets if the room hibernates, which is fine). */
+  private buckets = new WeakMap<WebSocket, { tokens: number; at: number }>();
+  private allow(ws: WebSocket): boolean {
+    const now = Date.now();
+    const b = this.buckets.get(ws) ?? { tokens: 20, at: now };
+    b.tokens = Math.min(20, b.tokens + ((now - b.at) / 1000) * 10);
+    b.at = now;
+    this.buckets.set(ws, b);
+    if (b.tokens < 1) return false;
+    b.tokens -= 1;
+    return true;
+  }
+
   async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer): Promise<void> {
     const g = this.game;
     if (!g || typeof raw !== 'string') return;
     const me = ws.deserializeAttachment() as Attachment;
+    // Basic abuse protection: small messages only, and at most ~10 per second per connection.
+    if (raw.length > 4096 || !this.allow(ws)) return;
     let msg: ClientMsg;
     try {
       msg = JSON.parse(raw);
     } catch {
       return;
     }
+    if (!validMsg(msg)) return;
     const now = Date.now();
     const isHost = g.host === me.id;
     let err: string | null = null;
@@ -289,7 +337,7 @@ export class Room extends DurableObject<Env> {
       this.recording = recordGame(
         this.env.DB,
         g,
-        this.meta.card && { chatId: this.meta.card.chatId, title: this.meta.card.title },
+        this.meta.card && { chatId: this.meta.card.chatId, title: this.meta.card.title, public: !!this.meta.card.public },
       ).catch((e) => console.error('record', e));
       this.ctx.waitUntil(this.recording);
       this.ctx.waitUntil(this.postResults());

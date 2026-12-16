@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { type Mode, newRoomId } from './game';
-import { getJson, myId } from './tg';
+import { getJson } from './tg';
 import { LANGS, LANG_LABEL } from './game';
 import { T, lang, setLang } from './lang';
 
@@ -141,8 +141,8 @@ export function Home({ open, onTop }: Props) {
 
 export function Top({ onBack }: { onBack: () => void }) {
   const [data, setData] = useState<{
-    players: Array<{ id: number; name: string; wins: number; games: number }>;
-    groups: Array<{ chat_id: number; title: string; games: number }>;
+    players: Array<{ name: string; wins: number; games: number; me: boolean }>;
+    groups: Array<{ title: string | null; games: number }>;
   } | null>(null);
   const [tab, setTab] = useState<'players' | 'groups'>('players');
   useEffect(() => {
@@ -152,8 +152,8 @@ export function Top({ onBack }: { onBack: () => void }) {
   const rows =
     data &&
     (tab === 'players'
-      ? data.players.map((r) => ({ key: String(r.id), name: r.name, value: r.wins, me: String(r.id) === myId }))
-      : data.groups.map((r) => ({ key: String(r.chat_id), name: r.title, value: r.games, me: false })));
+      ? data.players.map((r, i) => ({ key: `p${i}`, name: r.name, value: r.wins, me: r.me }))
+      : data.groups.map((r, i) => ({ key: `g${i}`, name: r.title ?? T('private_group'), value: r.games, me: false })));
   return (
     <div class="screen">
       <header class="bar">
