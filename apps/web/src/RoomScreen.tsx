@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { type GameView, type PlayerView, type Ship, canStartView, key, newRoomId, randomFleet } from './game';
+import { type GameView, type PlayerView, type Ship, canStartView, key, newRoomId, randomFleet, shipCells, validateFleet } from './game';
 import { Board } from './Board';
 import { useNow, useRoom } from './net';
 import { haptic, share } from './tg';
@@ -54,7 +54,7 @@ export function RoomScreen({ room, refId, quick, practice, onHome, onNewRoom }: 
         <span class={`dot ${online ? 'on' : ''}`} />
       </header>
       {error && <div class="toast">{error}</div>}
-      {game.phase === 'lobby' && <Lobby game={game} me={me} room={room} send={send} quick={quick} />}
+      {(game.phase === 'lobby' || game.phase === 'placing') && <Lobby game={game} me={me} room={room} send={send} quick={quick} />}
       {game.phase === 'playing' && <Battle game={game} me={me} send={send} pings={pings} />}
       {game.phase === 'finished' && <Results game={game} me={me} send={send} room={room} onNewRoom={onNewRoom} />}
     </div>
@@ -64,20 +64,78 @@ export function RoomScreen({ room, refId, quick, practice, onHome, onNewRoom }: 
 type Send = ReturnType<typeof useRoom>['send'];
 
 function Lobby({ game, me, room, send, quick }: { game: GameView; me?: PlayerView; room: string; send: Send; quick?: boolean }) {
+  const now = useNow(500);
   const [fleet, setFleet] = useState<Ship[]>(() => randomFleet(game.cfg));
+  const [sel, setSel] = useState<number | null>(null);
+  const [hint, setHint] = useState<string | null>(null);
   const isHost = game.host === me?.id;
   const ready = !!me?.ready;
+  const placing = game.phase === 'placing';
   const startErr = canStartView(game);
   const full = game.players.length >= game.cfg.maxPlayers;
+  const secs = Math.max(0, Math.ceil((game.deadline - now) / 1000));
+
+  // Out of time: lock in whatever is on screen so the server doesn't pick a random layout.
+  const fleetRef = useRef(fleet);
+  fleetRef.current = fleet;
+  useEffect(() => {
+    if (!placing || ready) return;
+    const t = setTimeout(() => send({ t: 'fleet', ships: fleetRef.current }), Math.max(0, game.deadline - Date.now() - 1500));
+    return () => clearTimeout(t);
+  }, [placing, ready, game.deadline]);
+
+  const flash = (msg: string) => {
+    haptic.lose();
+    setHint(msg);
+    setTimeout(() => setHint(null), 1500);
+  };
+  const tryFleet = (next: Ship[]) => {
+    if (validateFleet(game.cfg, next)) {
+      flash("Doesn't fit there. Ships can't touch.");
+      return false;
+    }
+    setFleet(next);
+    return true;
+  };
+  const shipAt = (x: number, y: number) => fleet.findIndex((s) => shipCells(s).some(([a, b]) => a === x && b === y));
+
+  // Tap a ship to pick it up, tap it again to rotate, tap an empty cell to move it there.
+  const onCell = (x: number, y: number) => {
+    haptic.tap();
+    const hit = shipAt(x, y);
+    if (sel === null) {
+      if (hit >= 0) setSel(hit);
+      return;
+    }
+    if (hit === sel) {
+      const s = fleet[sel];
+      if (tryFleet(fleet.map((f, i) => (i === sel ? { ...s, vertical: !s.vertical } : f)))) setSel(null);
+      return;
+    }
+    if (hit >= 0) {
+      setSel(hit);
+      return;
+    }
+    const s = fleet[sel];
+    const nx = Math.min(x, s.vertical ? game.cfg.size - 1 : game.cfg.size - s.len);
+    const ny = Math.min(y, s.vertical ? game.cfg.size - s.len : game.cfg.size - 1);
+    if (tryFleet(fleet.map((f, i) => (i === sel ? { ...s, x: nx, y: ny } : f)))) setSel(null);
+  };
+  const focus = sel === null ? undefined : new Set(shipCells(fleet[sel]).map(([x, y]) => key(x, y)));
 
   return (
     <div class="stack">
+      {placing && (
+        <div class={`banner ${secs <= 10 ? 'warn' : ''}`}>
+          ⏱ {ready ? 'Waiting for the others' : 'Place your ships'}: <b>{secs}s</b>
+        </div>
+      )}
       <section class="card">
         <div class="row between">
           <b>
             Players {game.players.length}/{game.cfg.maxPlayers}
           </b>
-          {!full && (
+          {!full && !placing && (
             <button class="btn small" onClick={() => send({ t: 'addBot' })}>
               + Bot
             </button>
@@ -91,7 +149,7 @@ function Lobby({ game, me, room, send, quick }: { game: GameView; me?: PlayerVie
                 {p.ready ? '✅' : '⏳'} {p.name}
                 {p.id === game.host && <span class="tag">host</span>}
               </span>
-              {isHost && p.id !== me?.id && (
+              {isHost && !placing && p.id !== me?.id && (
                 <button class="link danger" onClick={() => send({ t: 'kick', id: p.id })}>
                   remove
                 </button>
@@ -99,7 +157,7 @@ function Lobby({ game, me, room, send, quick }: { game: GameView; me?: PlayerVie
             </li>
           ))}
         </ul>
-        {!full && !quick && (
+        {!full && !quick && !placing && (
           <button class="btn primary wide" onClick={() => share(room)}>
             📨 Invite friends
           </button>
@@ -112,31 +170,50 @@ function Lobby({ game, me, room, send, quick }: { game: GameView; me?: PlayerVie
           <div class="row between">
             <b>Your fleet</b>
             {!ready && (
-              <button class="btn small" onClick={() => (haptic.tap(), setFleet(randomFleet(game.cfg)))}>
+              <button
+                class="btn small"
+                onClick={() => {
+                  haptic.tap();
+                  setSel(null);
+                  setFleet(randomFleet(game.cfg));
+                }}
+              >
                 🔀 Shuffle
               </button>
             )}
           </div>
-          <Board size={game.cfg.size} ships={ready ? me.ships : fleet} />
+          {!ready && (
+            <p class={`muted ${hint ? 'error' : ''}`}>
+              {hint ?? (sel === null ? 'Tap a ship to move it.' : 'Tap an empty cell to move it there, or tap the ship again to rotate.')}
+            </p>
+          )}
+          <Board size={game.cfg.size} ships={ready ? me.ships : fleet} focus={focus} onCell={ready ? undefined : onCell} />
           {ready ? (
             <button class="btn wide" onClick={() => send({ t: 'unready' })}>
               Change fleet
             </button>
           ) : (
-            <button class="btn primary wide" onClick={() => (haptic.tap(), send({ t: 'fleet', ships: fleet }))}>
+            <button
+              class="btn primary wide"
+              onClick={() => {
+                haptic.tap();
+                setSel(null);
+                send({ t: 'fleet', ships: fleet });
+              }}
+            >
               ✅ Ready
             </button>
           )}
         </section>
       )}
 
-      {game.mode !== 'duel' && isHost && (
+      {!placing && game.mode !== 'duel' && isHost && (
         <button class="btn primary wide big" disabled={!!startErr} onClick={() => send({ t: 'start' })}>
           {startErr ?? '🚀 Start battle'}
         </button>
       )}
-      {game.mode !== 'duel' && !isHost && <p class="muted center-text">The host starts the battle.</p>}
-      {game.mode === 'duel' && <p class="muted center-text">Starts when both players are ready.</p>}
+      {!placing && game.mode !== 'duel' && !isHost && <p class="muted center-text">The host starts the battle.</p>}
+      {!placing && game.mode === 'duel' && <p class="muted center-text">Waiting for your opponent to join.</p>}
     </div>
   );
 }
@@ -164,6 +241,14 @@ function Battle({ game, me, send, pings }: { game: GameView; me?: PlayerView; se
   const pending = useMemo(
     () => new Set(game.myPending.filter((s) => s.target === target?.id).map((s) => key(s.x, s.y))),
     [game.myPending, target?.id],
+  );
+  const lastShots = useMemo(
+    () => new Set(game.events.filter((e) => e.target === target?.id).map((e) => key(e.x, e.y))),
+    [game.events, target?.id],
+  );
+  const myLastHits = useMemo(
+    () => new Set(game.events.filter((e) => e.target === me?.id).map((e) => key(e.x, e.y))),
+    [game.events, me?.id],
   );
   const pingCells = useMemo(
     () => new Set(pings.filter((p) => p.shot.target === target?.id && now - p.at < 4000).map((p) => key(p.shot.x, p.shot.y))),
@@ -223,6 +308,7 @@ function Battle({ game, me, send, pings }: { game: GameView; me?: PlayerView; se
             marks={target.marks}
             pending={pending}
             pings={pingCells}
+            focus={lastShots}
             onCell={myTurn && target.alive ? onCell : undefined}
             dim={!myTurn}
           />
@@ -248,7 +334,7 @@ function Battle({ game, me, send, pings }: { game: GameView; me?: PlayerView; se
       {me && (
         <section class="card">
           <b>Your fleet</b>
-          <Board size={game.cfg.size} ships={me.ships} marks={me.marks} small />
+          <Board size={game.cfg.size} ships={me.ships} marks={me.marks} focus={myLastHits} small />
         </section>
       )}
       {game.mode === 'teams' &&

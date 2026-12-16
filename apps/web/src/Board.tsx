@@ -7,12 +7,14 @@ interface Props {
   marks?: Record<string, Mark>;
   pending?: Set<string>;
   pings?: Set<string>;
+  /** Cells to outline: the selected ship while placing, or the latest shots. */
+  focus?: Set<string>;
   onCell?: (x: number, y: number) => void;
   small?: boolean;
   dim?: boolean;
 }
 
-export function Board({ size, ships = [], marks = {}, pending, pings, onCell, small, dim }: Props) {
+export function Board({ size, ships = [], marks = {}, pending, pings, focus, onCell, small, dim }: Props) {
   const shipAt = new Set(ships.flatMap((s) => shipCells(s).map(([x, y]) => key(x, y))));
   const cells = [];
   for (let y = 0; y < size; y++)
@@ -25,6 +27,7 @@ export function Board({ size, ships = [], marks = {}, pending, pings, onCell, sm
         m,
         pending?.has(k) && 'pending',
         pings?.has(k) && 'ping',
+        focus?.has(k) && 'focus',
         onCell && !m && 'live',
       ]
         .filter(Boolean)
@@ -37,7 +40,7 @@ export function Board({ size, ships = [], marks = {}, pending, pings, onCell, sm
           onClick={() => onCell?.(x, y)}
           aria-label={`${String.fromCharCode(65 + x)}${y + 1}`}
         >
-          {m === 'miss' ? '·' : m === 'hit' ? '✕' : m === 'sunk' ? '✕' : ''}
+          {m === 'hit' || m === 'sunk' ? '✕' : ''}
         </button>,
       );
     }

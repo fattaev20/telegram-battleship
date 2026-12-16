@@ -2,7 +2,10 @@
 
 export type Mode = 'duel' | 'ffa' | 'teams';
 export type Mark = 'miss' | 'hit' | 'sunk';
-export type Phase = 'lobby' | 'playing' | 'finished';
+export type Phase = 'lobby' | 'placing' | 'playing' | 'finished';
+
+/** Time everyone gets to arrange their fleet once the battle is called. */
+export const PLACE_MS = 30_000;
 
 export interface Ship {
   x: number;
@@ -224,7 +227,7 @@ export function removePlayer(g: Game, id: string): void {
 export function setFleet(g: Game, id: string, ships: Ship[]): string | null {
   const p = getPlayer(g, id);
   if (!p) return 'Not in this game';
-  if (g.phase !== 'lobby') return 'Game already started';
+  if (g.phase !== 'lobby' && g.phase !== 'placing') return 'Game already started';
   const err = validateFleet(g.cfg, ships);
   if (err) return err;
   p.ships = ships.map(({ x, y, len, vertical }) => ({ x, y, len, vertical }));
@@ -236,25 +239,38 @@ export function canStart(g: Game): string | null {
   if (g.phase !== 'lobby') return 'Game already started';
   if (g.players.length < g.cfg.minPlayers) return `Need at least ${g.cfg.minPlayers} players`;
   if (g.mode === 'teams' && g.players.length % 2) return 'Teams need an even number of players';
-  if (!g.players.every((p) => p.ready)) return 'Not everyone is ready';
   return null;
 }
 
-/** Duel starts by itself when both are ready; group modes auto-start when full and ready. */
+/** Duel calls the battle as soon as two players are in; group modes when the room is full. */
 export function shouldAutoStart(g: Game): boolean {
   return canStart(g) === null && (g.mode === 'duel' || g.players.length === g.cfg.maxPlayers);
 }
 
+export const allReady = (g: Game) => g.players.every((p) => p.ready);
+
+/** Calls the battle: everyone gets PLACE_MS to finish their fleet. Starts at once if all are ready. */
 export function start(g: Game, now: number, rng: Rng = Math.random): string | null {
   const err = canStart(g);
   if (err) return err;
+  g.phase = 'placing';
+  g.deadline = now + PLACE_MS;
+  advance(g, now, rng);
+  return null;
+}
+
+/** Moves from placing to playing once every fleet is ready. */
+export function advance(g: Game, now: number, rng: Rng = Math.random): void {
+  if (g.phase === 'placing' && allReady(g)) beginBattle(g, now, rng);
+}
+
+function beginBattle(g: Game, now: number, rng: Rng): void {
   g.phase = 'playing';
   g.round = 1;
   g.pending = {};
   g.events = [];
   g.turn = simultaneous(g) ? null : g.players[Math.floor(rng() * g.players.length)].id;
   g.deadline = now + g.cfg.turnMs;
-  return null;
 }
 
 export function enemiesOf(g: Game, p: Player): Player[] {
@@ -401,6 +417,16 @@ export function resolveRound(g: Game, now: number, rng: Rng = Math.random): void
 
 /** Called when the turn timer runs out. */
 export function timeout(g: Game, now: number, rng: Rng = Math.random): void {
+  if (g.phase === 'placing') {
+    // Time's up: anyone still arranging gets a random fleet.
+    for (const p of g.players) {
+      if (p.ready) continue;
+      p.ships = randomFleet(g.cfg, rng);
+      p.ready = true;
+    }
+    advance(g, now, rng);
+    return;
+  }
   if (g.phase !== 'playing') return;
   if (simultaneous(g)) {
     resolveRound(g, now, rng);

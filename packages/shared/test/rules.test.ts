@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   addPlayer,
+  advance,
+  PLACE_MS,
   botTurn,
   configFor,
   createGame,
@@ -119,6 +121,32 @@ describe('duel', () => {
       else g.turn = 'a';
     }
     expect(g.phase).toBe('finished');
+  });
+});
+
+describe('placement timer', () => {
+  it('waits for fleets, then auto-places for anyone not ready', () => {
+    const g = createGame('duel');
+    addPlayer(g, 'a', 'A');
+    addPlayer(g, 'b', 'B');
+    setFleet(g, 'a', randomFleet(g.cfg, seeded(2)));
+    expect(shouldAutoStart(g)).toBe(true);
+    start(g, 1000);
+    expect(g.phase).toBe('placing');
+    expect(g.deadline).toBe(1000 + PLACE_MS);
+    timeout(g, 1000 + PLACE_MS, seeded(3));
+    expect(g.phase).toBe('playing');
+    expect(validateFleet(g.cfg, g.players[1].ships)).toBeNull();
+  });
+
+  it('starts as soon as the last fleet is ready', () => {
+    const g = createGame('ffa');
+    for (const id of ['a', 'b', 'c']) addPlayer(g, id, id);
+    expect(start(g, 0)).toBeNull();
+    expect(addPlayer(g, 'd', 'd')).toBe('Game already started');
+    for (const p of g.players) setFleet(g, p.id, randomFleet(g.cfg, seeded(p.id.charCodeAt(0))));
+    advance(g, 5);
+    expect(g.phase).toBe('playing');
   });
 });
 

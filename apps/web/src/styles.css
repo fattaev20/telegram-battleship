@@ -335,3 +335,58 @@ h2 {
     transform: rotate(360deg);
   }
 }
+
+/* --- placement & visibility --- */
+.banner {
+  background: var(--bg2);
+  border-radius: 12px;
+  padding: 10px 12px;
+  text-align: center;
+  font-size: 16px;
+}
+.banner.warn {
+  color: var(--danger);
+}
+.muted.error {
+  color: var(--danger);
+}
+.cell {
+  position: relative;
+}
+/* Miss: a large, clearly visible ring on a darker cell. */
+.cell.miss {
+  background: color-mix(in srgb, var(--bg) 70%, var(--sea));
+}
+.cell.miss::after {
+  content: '';
+  position: absolute;
+  inset: 32%;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--text) 70%, transparent);
+}
+.board.small .cell.miss::after {
+  inset: 30%;
+}
+/* Hit / sunk: bold color with a big cross. */
+.cell.hit,
+.cell.sunk {
+  font-size: clamp(14px, 5vw, 24px);
+}
+.board.small .cell.hit,
+.board.small .cell.sunk {
+  font-size: 10px;
+}
+.cell.sunk {
+  box-shadow: inset 0 0 0 2px #7f1010;
+}
+/* Latest shots / selected ship. */
+.cell.focus {
+  outline: 3px solid #ffd60a;
+  outline-offset: -1px;
+  z-index: 1;
+  animation: boom 0.35s ease-out;
+}
+.cell.ship.focus {
+  background: color-mix(in srgb, var(--accent) 55%, var(--ship));
+  animation: none;
+}

@@ -1,6 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import {
   addPlayer,
+  advance,
   botTurn,
   type ClientMsg,
   createGame,
@@ -116,7 +117,7 @@ export class Room extends DurableObject<Env> {
         break;
       case 'unready': {
         const p = getPlayer(g, me.id);
-        if (p && g.phase === 'lobby') p.ready = false;
+        if (p && (g.phase === 'lobby' || g.phase === 'placing')) p.ready = false;
         break;
       }
       case 'start':
@@ -178,18 +179,21 @@ export class Room extends DurableObject<Env> {
 
   async alarm(): Promise<void> {
     const g = this.game;
-    if (!g || g.phase !== 'playing') return;
+    if (!g || (g.phase !== 'playing' && g.phase !== 'placing')) return;
     const now = Date.now();
-    if (!botTurn(g, now) && now >= g.deadline - 250) timeout(g, now);
+    if (g.phase === 'placing' || !botTurn(g, now)) {
+      if (now >= g.deadline - 250) timeout(g, now);
+    }
     await this.commit(false);
   }
 
   /** Auto-start, persist, notify, schedule timers, record results. */
   private async commit(cardChanged: boolean): Promise<void> {
     const g = this.game!;
-    const wasLobby = g.phase === 'lobby';
+    const prevPhase = g.phase;
     if (shouldAutoStart(g)) start(g, Date.now());
-    if (wasLobby && g.phase !== 'lobby') cardChanged = true;
+    advance(g, Date.now());
+    if (prevPhase !== g.phase) cardChanged = true;
 
     if (g.phase === 'finished' && !this.meta.recorded) {
       this.meta.recorded = true;
@@ -210,6 +214,10 @@ export class Room extends DurableObject<Env> {
 
   private async schedule(): Promise<void> {
     const g = this.game!;
+    if (g.phase === 'placing') {
+      await this.ctx.storage.setAlarm(g.deadline);
+      return;
+    }
     if (g.phase !== 'playing') {
       await this.ctx.storage.deleteAlarm();
       return;
@@ -255,6 +263,9 @@ export class Room extends DurableObject<Env> {
     if (g.phase === 'lobby') {
       status = `${g.players.length}/${g.cfg.maxPlayers} joined`;
       button = '⚓ Join battle';
+    } else if (g.phase === 'placing') {
+      status = 'Placing ships ⏱';
+      button = '👀 Watch';
     } else if (g.phase === 'playing') {
       status = 'Battle in progress 🔥';
       button = '👀 Watch';
