@@ -7,10 +7,10 @@ export const DESIGN_PRICE = 10;
 
 /**
  * Coin change for one player after a game with real players.
- * Duel win +1; Battle Royale / Team duel win +(players − 1), from 2 to 5. Losing costs nothing.
+ * Battle Royale / Team duel win +(players − 1), from 2 to 5. Duels and losses pay nothing.
  */
 export function coinDelta(mode: 'duel' | 'ffa' | 'teams', players: number, won: boolean): number {
   if (!won) return 0;
-  if (mode === 'duel') return 1;
+  if (mode === 'duel') return 0;
   return Math.max(2, Math.min(5, players - 1));
 }

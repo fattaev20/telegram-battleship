@@ -603,7 +603,7 @@ function Results({
                 ? T('team_wins', { team: TEAM[game.winnerTeam ?? 0].name })
                 : T('defeated')}
         </h2>
-        {me && won && game.players.filter((p) => !p.bot).length >= 2 && (
+        {me && won && game.mode !== 'duel' && game.players.filter((p) => !p.bot).length >= 2 && (
           <span class="coins big-coins">
             {(() => {
               const d = coinDelta(game.mode, game.players.length, won);
