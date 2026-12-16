@@ -908,61 +908,137 @@ b {
 }
 
 /* ---------- shipyard ---------- */
-.yard {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: var(--s2);
+.coin-pill {
+  flex: none;
+  height: 32px;
+  line-height: 32px;
+  padding: 0 var(--s3);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--gold) 16%, var(--bg2));
+  color: var(--gold);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
-.ship-card {
-  position: relative;
+.carousel {
   display: flex;
-  flex-direction: column;
-  padding: 0;
-  border: 0;
-  border-radius: var(--r1);
+  gap: var(--s3);
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  margin: 0 calc(-1 * var(--s4));
+  padding: var(--s1) var(--s4);
+  scroll-padding: 0 var(--s4);
+}
+.carousel::-webkit-scrollbar {
+  display: none;
+}
+.slide {
+  flex: 0 0 78%;
+  scroll-snap-align: center;
+  border-radius: var(--r3);
   overflow: hidden;
   background: var(--raised);
-  color: var(--text);
-  text-align: center;
+  display: flex;
+  flex-direction: column;
 }
-.ship-card img {
-  width: 100%;
+.slide.on {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+.slide-img {
+  position: relative;
   aspect-ratio: 1;
+}
+.slide-img img {
+  width: 100%;
+  height: 100%;
   object-fit: cover;
   display: block;
 }
-.ship-name {
-  padding: 6px 4px;
-  font-size: var(--t-xs);
-  font-weight: 600;
-  line-height: 1.2;
-  min-height: 2.4em;
-  display: grid;
-  place-items: center;
-}
-.ship-card.on {
-  box-shadow: 0 0 0 2px var(--accent);
-}
-.ship-card.locked img {
-  filter: saturate(0.6) brightness(0.8);
-}
-.ship-action {
-  margin: auto 6px 6px;
+.slide-badge {
+  position: absolute;
+  top: var(--s2);
+  left: var(--s2);
   height: 28px;
   line-height: 28px;
+  padding: 0 var(--s3);
   border-radius: 999px;
-  font-size: var(--t-xs);
-  font-weight: 700;
-  background: var(--tint);
-  color: var(--accent);
-}
-.ship-action.on {
   background: var(--accent);
   color: var(--accent-text);
+  font-size: var(--t-xs);
+  font-weight: 700;
 }
-.ship-action.buy {
-  background: color-mix(in srgb, var(--gold) 22%, var(--bg2));
+.slide-foot {
+  height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+  padding: 0 var(--s3) 0 var(--s4);
+}
+.slide-name {
+  min-width: 0;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.slide-foot .btn {
+  flex: none;
+}
+.btn.gold {
+  background: color-mix(in srgb, var(--gold) 20%, var(--bg2));
   color: var(--gold);
+}
+.dots {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+}
+.dot-btn {
+  width: 6px;
+  height: 6px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: var(--line);
+  transition: width 0.2s, background 0.2s;
+}
+.dot-btn.on {
+  width: 18px;
+  background: var(--accent);
+}
+.earn {
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--r2);
+  background: var(--raised);
+  padding: var(--s1) var(--s3) var(--s2);
+}
+.earn .section-label {
+  padding: var(--s2) 0 var(--s1);
+}
+.earn-row {
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+  font-size: var(--t-sm);
+  border-bottom: 1px solid var(--line);
+}
+.earn-row:last-child {
+  border: 0;
+}
+.earn-row span {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.earn-row b {
+  flex: none;
+  color: var(--gold);
+  font-variant-numeric: tabular-nums;
 }
 .coins {
   flex: none;
