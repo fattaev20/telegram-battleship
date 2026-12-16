@@ -48,47 +48,23 @@ async function draw(game: GameView, me: PlayerView, won: boolean): Promise<HTMLC
   const g = c.getContext('2d')!;
   const skin = skinOf(me.fx);
 
-  // Dark studio backdrop matching the ship renders, with a soft vignette.
-  const bg = g.createRadialGradient(W / 2, H * 0.4, 100, W / 2, H * 0.45, H * 0.8);
-  bg.addColorStop(0, '#3b3631');
-  bg.addColorStop(1, '#141311');
-  g.fillStyle = bg;
+  // Studio backdrop with the player's ship model (prebaked 1080×1920 base, name plate included).
+  g.fillStyle = '#141311';
   g.fillRect(0, 0, W, H);
+  try {
+    g.drawImage(await loadImg(`/story/${skin.id}.jpg`), 0, 0, W, H);
+  } catch {
+    /* image missing: plain backdrop */
+  }
 
   g.textAlign = 'center';
   g.fillStyle = MUTED;
   g.font = sans(32, 600);
-  caps(g, 'Ship Arena', W / 2, 120, 8);
+  caps(g, 'Ship Arena', W / 2, 104, 8);
   g.fillStyle = INK;
   g.font = serif(112);
   const result = (won ? T('victory') : T('defeated')).replace(/[!！]/g, '');
-  caps(g, result, W / 2, 240, 4);
-
-  // Flagship model: the full-quality render.
-  try {
-    const im = await loadImg(`/story/${skin.id}.jpg`);
-    const w = 820;
-    const x = (W - w) / 2;
-    const y = 268;
-    // Feather the edges so the render melts into the matching backdrop.
-    const o = document.createElement('canvas');
-    o.width = w;
-    o.height = w;
-    const og = o.getContext('2d')!;
-    og.drawImage(im, 0, 0, w, w);
-    og.globalCompositeOperation = 'destination-in';
-    const mask = og.createRadialGradient(w / 2, w / 2, w * 0.36, w / 2, w / 2, w * 0.5);
-    mask.addColorStop(0, 'rgba(0,0,0,1)');
-    mask.addColorStop(1, 'rgba(0,0,0,0)');
-    og.fillStyle = mask;
-    og.fillRect(0, 0, w, w);
-    g.drawImage(o, x, y);
-  } catch {
-    /* image missing: card still works without it */
-  }
-  g.fillStyle = INK;
-  g.font = serif(48);
-  caps(g, T(`skin_${skin.id}` as Key), W / 2, 1128, 4);
+  caps(g, result, W / 2, 216, 4);
 
   // Battle map (left) and stats (right).
   const b = shownBoard(game, me);
