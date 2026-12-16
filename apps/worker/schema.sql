@@ -28,3 +28,6 @@ CREATE TABLE IF NOT EXISTS group_players (
   games INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (chat_id, user_id)
 );
+
+-- Temporary diagnostics for live invite cards.
+CREATE TABLE IF NOT EXISTS debug_log (at INTEGER DEFAULT (unixepoch()), kind TEXT, detail TEXT);
