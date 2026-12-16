@@ -21,16 +21,48 @@ function audio(): Ctx | null {
       ctx = new AC();
     }
     if (ctx.state === 'suspended') void ctx.resume();
+    loadSamples(ctx);
     return ctx;
   } catch {
     return null;
   }
 }
 
-/** iOS only lets audio start from a tap: unlock on the first one. */
+// Recorded CC0 sounds (see public/sfx/CREDITS.md); synth versions play until they load.
+type Sample = 'fire' | 'miss' | 'hit' | 'sunk' | 'cheer';
+const SAMPLES: Sample[] = ['fire', 'miss', 'hit', 'sunk', 'cheer'];
+const buffers: Partial<Record<Sample, AudioBuffer>> = {};
+let loading = false;
+
+function loadSamples(c: Ctx) {
+  if (loading) return;
+  loading = true;
+  for (const n of SAMPLES)
+    fetch(`/sfx/${n}.mp3`)
+      .then((r) => r.arrayBuffer())
+      .then((b) => c.decodeAudioData(b))
+      .then((buf) => (buffers[n] = buf))
+      .catch(() => {});
+}
+
+/** Plays a recorded sound; false if it isn't loaded yet. */
+function sample(c: Ctx, n: Sample, vol = 1, at = 0): boolean {
+  const buf = buffers[n];
+  if (!buf) return false;
+  const src = c.createBufferSource();
+  src.buffer = buf;
+  const g = c.createGain();
+  g.gain.value = vol;
+  src.connect(g).connect(out(c));
+  src.start(c.currentTime + at);
+  return true;
+}
+
+/** iOS only lets audio start from a tap: unlock on the first one, and fetch the recordings. */
 export function unlockAudio() {
   const once = () => {
-    audio();
+    const c = audio();
+    if (c) loadSamples(c);
     window.removeEventListener('pointerdown', once);
   };
   window.addEventListener('pointerdown', once);
@@ -191,7 +223,7 @@ export const sfx = {
   /** Black-powder cannon: sharp crack, deep boom, rolling smoke rumble. */
   fire() {
     const c = audio();
-    if (!c) return;
+    if (!c || sample(c, 'fire', 0.8)) return;
     burst(c, { dur: 0.06, vol: 0.5, type: 'highpass', from: 2500, to: 1200 });
     tone(c, { dur: 0.45, vol: 0.8, freq: 75, to: 32 });
     burst(c, { dur: 1.1, vol: 0.45, type: 'lowpass', from: 700, to: 50 });
@@ -199,7 +231,7 @@ export const sfx = {
   /** Cannonball plunges into the sea. */
   miss() {
     const c = audio();
-    if (!c) return;
+    if (!c || sample(c, 'miss', 1)) return;
     tone(c, { dur: 0.1, vol: 0.2, freq: 600, to: 180 });
     burst(c, { at: 0.03, dur: 0.6, vol: 0.32, type: 'bandpass', from: 1400, to: 350, q: 0.7 });
     burst(c, { at: 0.18, dur: 0.5, vol: 0.12, type: 'highpass', from: 4000, to: 2500 });
@@ -207,7 +239,7 @@ export const sfx = {
   /** Ball smashes timber: thud plus splintering crackle. */
   hit() {
     const c = audio();
-    if (!c) return;
+    if (!c || sample(c, 'hit', 0.8)) return;
     tone(c, { dur: 0.3, vol: 0.7, freq: 120, to: 45 });
     for (let i = 0; i < 6; i++) burst(c, { at: i * 0.035 + Math.random() * 0.02, dur: 0.06, vol: 0.35, type: 'bandpass', from: 2200 + Math.random() * 1500, to: 900, q: 2 });
     burst(c, { at: 0.05, dur: 0.7, vol: 0.3, type: 'lowpass', from: 1200, to: 90 });
@@ -216,6 +248,10 @@ export const sfx = {
   sunk() {
     const c = audio();
     if (!c) return;
+    if (sample(c, 'sunk', 0.9)) {
+      bell(c, 196, 0.8, 0.08, 2.2);
+      return;
+    }
     tone(c, { dur: 0.6, vol: 0.85, freq: 80, to: 28 });
     burst(c, { dur: 1.0, vol: 0.5, type: 'lowpass', from: 1800, to: 70 });
     creak(c, 0.3, 1.4, 120, 0.1);
@@ -240,6 +276,7 @@ export const sfx = {
   win() {
     const c = audio();
     if (!c) return;
+    sample(c, 'cheer', 0.35, 0.5);
     const n = [392, 523, 659, 784];
     horn(c, n[0], 0, 0.18);
     horn(c, n[0], 0.2, 0.18);
