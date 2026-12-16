@@ -43,7 +43,7 @@ function StatsCard({ p }: { p: Profile }) {
   return (
     <section class="card">
       <div class="row between">
-        <b>{T('your_stats')}</b>
+        <span class="card-title">{T('your_stats')}</span>
         {me.referrals > 0 && <span class="muted">{T('recruited', { n: me.referrals })}</span>}
       </div>
       <div class="tiles">
@@ -63,6 +63,21 @@ function StatsCard({ p }: { p: Profile }) {
 interface Props {
   open: (room: string, opts?: { quick?: boolean; practice?: boolean }) => void;
   onTop: () => void;
+}
+
+/** Big list row: emoji icon, title and subtitle, chevron. The label's leading emoji becomes the icon. */
+function Option({ label, sub, onClick }: { label: string; sub: string; onClick: () => void }) {
+  const [icon, ...rest] = label.split(' ');
+  return (
+    <button class="option" onClick={onClick}>
+      <span class="opt-icon">{icon}</span>
+      <span class="opt-text">
+        <b>{rest.join(' ')}</b>
+        <small>{sub}</small>
+      </span>
+      <span class="chev">›</span>
+    </button>
+  );
 }
 
 export function Home({ open, onTop }: Props) {
@@ -103,23 +118,15 @@ export function Home({ open, onTop }: Props) {
         <button class="btn primary big wide" disabled={busy} onClick={quick}>
           {T('quick')}
         </button>
-        <button class="btn big wide" onClick={() => create('duel')}>
-          {T('duel_friend')}
-          <small>{T('duel_sub')}</small>
-        </button>
-        <button class="btn big wide" onClick={() => create('ffa')}>
-          {T('mode_ffa')}
-          <small>{T('ffa_sub')}</small>
-        </button>
-        <button class="btn big wide" onClick={() => create('teams')}>
-          {T('mode_teams')}
-          <small>{T('teams_sub')}</small>
-        </button>
+        <div class="section-label">{T('play_with_friends')}</div>
+        <Option label={T('duel_friend')} sub={T('duel_sub')} onClick={() => create('duel')} />
+        <Option label={T('mode_ffa')} sub={T('ffa_sub')} onClick={() => create('ffa')} />
+        <Option label={T('mode_teams')} sub={T('teams_sub')} onClick={() => create('teams')} />
         <div class="row">
-          <button class="btn wide" onClick={() => open(newRoomId('duel'), { practice: true })}>
+          <button class="btn tint wide" onClick={() => open(newRoomId('duel'), { practice: true })}>
             {T('practice')}
           </button>
-          <button class="btn wide" onClick={onTop}>
+          <button class="btn tint wide" onClick={onTop}>
             {T('leaderboard')}
           </button>
         </div>

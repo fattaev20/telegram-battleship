@@ -111,7 +111,8 @@ function Countdown({ deadline, label, warnAt = 5 }: { deadline: number; label: s
   const secs = Math.max(0, Math.ceil((deadline - now) / 1000));
   return (
     <div class={`banner ${secs <= warnAt ? 'warn' : ''}`}>
-      ⏱ {label}: <b>{secs}s</b>
+      <span>{label}</span>
+      <span class="timer">{secs}s</span>
     </div>
   );
 }
@@ -122,22 +123,22 @@ function Roster({ game, me, send }: { game: GameView; me?: PlayerView; send: Sen
   const show = (p: PlayerView) => (
     <li key={p.id}>
       <span>
-        {(p.ready ? '✅ ' : '⏳ ')}
+        {p.ready ? '✅ ' : '⏳ '}
         {p.name}
         {p.id === game.host && <span class="tag">{T('host')}</span>}
       </span>
       {isHost && lobby && p.id !== me?.id && (
-        <button class="link danger" onClick={() => send({ t: 'kick', id: p.id })}>
-          {T('remove')}
+        <button class="icon-btn" aria-label={T('remove')} title={T('remove')} onClick={() => send({ t: 'kick', id: p.id })}>
+          ✕
         </button>
       )}
     </li>
   );
   if (game.mode === 'teams') {
     return (
-      <div class="row" style={{ alignItems: 'flex-start' }}>
+      <div class="teams-grid">
         {[0, 1].map((t) => (
-          <ul class="roster" style={{ flex: 1 }} key={t}>
+          <ul class="roster" key={t}>
             <li class={TEAM[t].cls}>
               <b>{TEAM[t].name}</b>
             </li>
@@ -176,42 +177,34 @@ function Lobby({
   return (
     <div class="stack">
       {game.mode !== 'duel' && game.deadline > 0 && (
-        <div class={`banner row between ${secs <= 10 ? 'warn' : ''}`}>
-          <span>
-            {T('starts_in')} <b>{secs}s</b>
+        <div class={`banner ${secs <= 10 ? 'warn' : ''}`}>
+          <span>{T('starts_in')}</span>
+          <span class="end">
+            {me && (
+              <button class="btn small tint" onClick={() => (haptic.tap(), send({ t: 'extend' }))}>
+                +30s
+              </button>
+            )}
+            <span class="timer">{secs}s</span>
           </span>
-          {me && (
-            <button class="btn small" onClick={() => (haptic.tap(), send({ t: 'extend' }))}>
-              +30s
-            </button>
-          )}
         </div>
       )}
       <section class="card">
         <div class="row between">
-          <b>
-            {T('players_count', { n: game.players.length, m: game.cfg.maxPlayers })}
-          </b>
+          <span class="card-title">{T('players_count', { n: game.players.length, m: game.cfg.maxPlayers })}</span>
           {!full && (
-            <button class="btn small" onClick={() => send({ t: 'addBot' })}>
+            <button class="btn small tint" onClick={() => send({ t: 'addBot' })}>
               {T('add_bot')}
             </button>
           )}
         </div>
         <Roster game={game} me={me} send={send} />
         {!full && !quick && (
-          <button class="btn primary wide" onClick={() => share(room)}>
+          <button class="btn tint wide" onClick={() => share(room)}>
             {T('invite')}
           </button>
         )}
         {quick && game.players.length === 1 && <p class="muted">{T('looking')}</p>}
-      </section>
-
-      <section class="card">
-        <b>{T('how')}</b>
-        <p class="muted">
-          {T(`how_${game.mode}`)}
-        </p>
       </section>
 
       {me && <FleetEditor game={game} me={me} send={send} />}
@@ -221,8 +214,12 @@ function Lobby({
           {startErr ?? T('start_now')}
         </button>
       )}
-      {game.mode !== 'duel' && <p class="muted center-text">{T('bots_fill')}</p>}
-      {game.mode === 'duel' && <p class="muted center-text">{T('wait_opp')}</p>}
+      <p class="muted center-text">{game.mode === 'duel' ? T('wait_opp') : T('bots_fill')}</p>
+
+      <section class="card">
+        <span class="card-title">{T('how')}</span>
+        <p class="muted">{T(`how_${game.mode}`)}</p>
+      </section>
       {me && <LeaveButton send={send} onLeave={onLeave} />}
     </div>
   );
@@ -244,7 +241,7 @@ function Placing({ game, me, send, onLeave }: { game: GameView; me?: PlayerView;
 function LeaveButton({ send, onLeave }: { send: Send; onLeave: () => void }) {
   return (
     <button
-      class="btn wide"
+      class="btn ghost danger wide"
       onClick={() => {
         send({ t: 'leave' });
         onLeave();
@@ -320,10 +317,10 @@ function FleetEditor({ game, me, send }: { game: GameView; me: PlayerView; send:
   return (
     <section class="card">
       <div class="row between">
-        <b>{game.mode === 'teams' ? T('team_fleet') : T('your_fleet')}</b>
+        <span class="card-title">{game.mode === 'teams' ? T('team_fleet') : T('your_fleet')}</span>
         {!ready && (
           <button
-            class="btn small"
+            class="btn small tint"
             onClick={() => {
               haptic.tap();
               setSel(null);
@@ -349,7 +346,7 @@ function FleetEditor({ game, me, send }: { game: GameView; me: PlayerView; send:
         onCell={ready ? undefined : onCell}
       />
       {ready ? (
-        <button class="btn wide" onClick={() => send({ t: 'unready' })}>
+        <button class="btn tint wide" onClick={() => send({ t: 'unready' })}>
           {T('change_fleet')}
         </button>
       ) : (
@@ -408,16 +405,19 @@ function TurnBattle({ game, me, send }: { game: GameView; me?: PlayerView; send:
   const ev = game.events[0];
   return (
     <div class="stack">
-      <div class="row between">
-        <b>{status}</b>
-        <span class={`timer ${secs <= 5 ? 'warn' : ''}`}>{secs}s</span>
+      <div class={`banner ${myTurn ? 'go' : ''} ${myTurn && secs <= 5 ? 'warn' : ''}`}>
+        <span>{status}</span>
+        <span class="timer">{secs}s</span>
       </div>
       {game.mode === 'teams' && <TeamOrder game={game} />}
       {enemy && (
         <section class="card">
-          <b class={game.mode === 'teams' ? TEAM[enemy.team].cls : ''}>
-            {game.mode === 'teams' ? T('team_name', { team: TEAM[enemy.team].name }) : enemy.name} · {T('ships_left', { n: enemy.afloat })}
-          </b>
+          <div class="row between">
+            <span class={`card-title ${game.mode === 'teams' ? TEAM[enemy.team].cls : ''}`}>
+              {game.mode === 'teams' ? T('team_name', { team: TEAM[enemy.team].name }) : enemy.name}
+            </span>
+            <span class="muted">{T('ships_left', { n: enemy.afloat })}</span>
+          </div>
           <Board
             size={game.cfg.size}
             ships={enemy.ships}
@@ -428,23 +428,18 @@ function TurnBattle({ game, me, send }: { game: GameView; me?: PlayerView; send:
           />
         </section>
       )}
-      {ev && (
-        <p class="muted center-text">
-          {nameOf(game, ev.by)}:{' '}
-          {ev.eliminated
-            ? T('ev_destroyed')
-            : ev.result === 'sunk'
-              ? T('ev_sunk')
-              : ev.result === 'hit'
-                ? T('ev_hit')
-                : T('ev_miss')}
-        </p>
-      )}
+      <p class="feed">
+        {ev &&
+          `${nameOf(game, ev.by)}: ${
+            ev.eliminated ? T('ev_destroyed') : ev.result === 'sunk' ? T('ev_sunk') : ev.result === 'hit' ? T('ev_hit') : T('ev_miss')
+          }`}
+      </p>
       {mine && (
         <section class="card">
-          <b>
-            {game.mode === 'teams' ? T('team_fleet') : T('your_fleet')} · {T('ships_left', { n: mine.afloat })}
-          </b>
+          <div class="row between">
+            <span class="card-title">{game.mode === 'teams' ? T('team_fleet') : T('your_fleet')}</span>
+            <span class="muted">{T('ships_left', { n: mine.afloat })}</span>
+          </div>
           <Board size={game.cfg.size} ships={mine.ships} marks={mine.marks} focus={incoming} small />
         </section>
       )}
@@ -476,8 +471,8 @@ function RoyaleBattle({ game, me, send }: { game: GameView; me?: PlayerView; sen
 
   return (
     <div class="stack">
-      <div class="row between">
-        <b>
+      <div class={`banner ${myTurn ? 'go' : ''} ${myTurn && secs <= 5 ? 'warn' : ''}`}>
+        <span>
           {!me
             ? T('watching')
             : !me.alive
@@ -485,15 +480,15 @@ function RoyaleBattle({ game, me, send }: { game: GameView; me?: PlayerView; sen
               : myTurn
                 ? T('your_turn_zone')
                 : T('aiming', { name: shooter?.name ?? '…' })}
-        </b>
-        <span class={`timer ${secs <= 5 ? 'warn' : ''}`}>{secs}s</span>
+        </span>
+        <span class="timer">{secs}s</span>
       </div>
-      {ev && (
-        <p class="muted center-text">
-          {nameOf(game, ev.by)} → {nameOf(game, ev.target)}:{' '}
-          {ev.eliminated ? T('ev_destroyed') : ev.result === 'sunk' ? T('ev_sunk') : ev.result === 'hit' ? T('ev_hit') : T('ev_miss')}
-        </p>
-      )}
+      <p class="feed">
+        {ev &&
+          `${nameOf(game, ev.by)} → ${nameOf(game, ev.target)}: ${
+            ev.eliminated ? T('ev_destroyed') : ev.result === 'sunk' ? T('ev_sunk') : ev.result === 'hit' ? T('ev_hit') : T('ev_miss')
+          }`}
+      </p>
       <div class="zones">
         {game.players.map((p, i) => {
           const mine = p.id === me?.id;
@@ -508,7 +503,7 @@ function RoyaleBattle({ game, me, send }: { game: GameView; me?: PlayerView; sen
               <div class="zone-head">
                 <span class="swatch" />
                 <b>{mine ? T('you') : p.name}</b>
-                <span>{p.alive ? `🚢${p.afloat}` : '💀'}</span>
+                <span class="muted">{p.alive ? `🚢 ${p.afloat}` : '💀'}</span>
               </div>
               <Board
                 size={game.cfg.size}
@@ -561,7 +556,7 @@ function Results({
 
   return (
     <div class="stack">
-      <section class="card center">
+      <section class="card center hero-card">
         <div class="huge">{!me ? '🏁' : won ? '🏆' : '⚓'}</div>
         <h2>
           {!me
@@ -590,11 +585,11 @@ function Results({
       </section>
       <RematchBox game={game} me={me} send={send} now={now} onHome={onHome} />
       {me && (
-        <button class="btn wide" onClick={brag}>
+        <button class="btn tint wide" onClick={brag}>
           {T('share_result')}
         </button>
       )}
-      <button class="btn wide" onClick={() => share(room)}>
+      <button class="btn ghost wide" onClick={() => share(room)}>
         {T('invite_more')}
       </button>
     </div>
@@ -628,12 +623,12 @@ function RematchBox({
   const yes = humans.filter((p) => r.yes.includes(p.id)).length;
   if (r.yes.includes(me.id)) {
     return (
-      <div class="banner">
+      <div class="banner solo">
         {T('rematch_wait', { yes, n: humans.length })} · <b>{secs}s</b>
       </div>
     );
   }
-  if (r.no.includes(me.id)) return <div class="banner">{T('rematch_declined')}</div>;
+  if (r.no.includes(me.id)) return <div class="banner solo">{T('rematch_declined')}</div>;
   return (
     <section class="card center">
       <b>{T('rematch_wants', { name: nameOf(game, r.by) })}</b>
