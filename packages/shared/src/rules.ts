@@ -75,7 +75,18 @@ export interface Game {
   deadline: number;
   winnerTeam: number | null;
   events: ShotEvent[];
+  /** Open rematch invite after a finished game. */
+  rematch?: Rematch | null;
 }
+
+export interface Rematch {
+  by: string;
+  yes: string[];
+  no: string[];
+  deadline: number;
+}
+
+export const REMATCH_MS = 30_000;
 
 export type Rng = () => number;
 
@@ -246,6 +257,7 @@ export function extendLobby(g: Game, now: number): string | null {
   return null;
 }
 
+/** Leaving before shots are fired never counts as a loss. */
 export function removePlayer(g: Game, id: string): void {
   if (g.phase !== 'lobby') return;
   g.players = g.players.filter((p) => p.id !== id);
@@ -549,11 +561,12 @@ export function aiPickShot(g: Game, me: Player, rng: Rng, already: Shot[], dumb 
 
 // ---------- rematch ----------
 
-export function resetForRematch(g: Game): void {
+export function resetForRematch(g: Game, keep?: string[]): void {
   const fresh = createGame(g.mode);
-  fresh.host = g.host;
-  fresh.players = g.players.map((p) => ({
+  const players = g.players.filter((p) => !keep || keep.includes(p.id));
+  fresh.players = players.map((p, i) => ({
     ...p,
+    team: g.mode === 'teams' ? i % 2 : i,
     ships: null,
     ready: false,
     marks: {},
@@ -565,5 +578,42 @@ export function resetForRematch(g: Game): void {
     idle: 0,
     place: undefined,
   }));
+  fresh.host = players.some((p) => p.id === g.host) ? g.host : (players.find((p) => !p.bot)?.id ?? null);
   Object.assign(g, fresh);
+}
+
+const humans = (g: Game) => g.players.filter((p) => !p.bot);
+
+/** Proposing (or accepting) a rematch. Bots always accept. */
+export function proposeRematch(g: Game, id: string, now: number): string | null {
+  if (g.phase !== 'finished') return 'The game is not over yet';
+  if (!getPlayer(g, id)) return 'You were not in this game';
+  if (g.rematch) return answerRematch(g, id, true);
+  g.rematch = { by: id, yes: [id, ...g.players.filter((p) => p.bot).map((p) => p.id)], no: [], deadline: now + REMATCH_MS };
+  settleRematch(g);
+  return null;
+}
+
+export function answerRematch(g: Game, id: string, yes: boolean): string | null {
+  const r = g.rematch;
+  if (g.phase !== 'finished' || !r) return 'No rematch to answer';
+  if (!getPlayer(g, id)) return 'You were not in this game';
+  r.yes = r.yes.filter((x) => x !== id);
+  r.no = r.no.filter((x) => x !== id);
+  (yes ? r.yes : r.no).push(id);
+  settleRematch(g);
+  return null;
+}
+
+/** Once every human has answered (or time is up), start a fresh lobby with only those who said yes. */
+export function settleRematch(g: Game, force = false): boolean {
+  const r = g.rematch;
+  if (!r) return false;
+  const answered = humans(g).every((p) => r.yes.includes(p.id) || r.no.includes(p.id));
+  if (!answered && !force) return false;
+  const keep = r.yes;
+  g.rematch = null;
+  if (!humans(g).some((p) => keep.includes(p.id))) return true; // everyone declined
+  resetForRematch(g, keep);
+  return true;
 }

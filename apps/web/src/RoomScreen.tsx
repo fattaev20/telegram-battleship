@@ -17,7 +17,7 @@ interface Props {
 }
 
 export function RoomScreen({ room, refId, quick, practice, onHome, onNewRoom }: Props) {
-  const { game, you, error, online, pings, send } = useRoom(room, refId);
+  const { game, you, error, info, online, pings, send } = useRoom(room, refId);
   const botAdded = useRef(false);
   useEffect(askWriteAccess, []);
 
@@ -55,16 +55,35 @@ export function RoomScreen({ room, refId, quick, practice, onHome, onNewRoom }: 
         <span class={`dot ${online ? 'on' : ''}`} />
       </header>
       {error && <div class="toast">{error}</div>}
-      {(game.phase === 'lobby' || game.phase === 'placing') && <Lobby game={game} me={me} room={room} send={send} quick={quick} />}
+      {info && !error && <div class="toast info">{info}</div>}
+      {(game.phase === 'lobby' || game.phase === 'placing') && (
+        <Lobby game={game} me={me} room={room} send={send} quick={quick} onLeave={onHome} />
+      )}
       {game.phase === 'playing' && <Battle game={game} me={me} send={send} pings={pings} />}
-      {game.phase === 'finished' && <Results game={game} me={me} send={send} room={room} onNewRoom={onNewRoom} />}
+      {game.phase === 'finished' && (
+        <Results game={game} me={me} send={send} room={room} onNewRoom={onNewRoom} onHome={onHome} />
+      )}
     </div>
   );
 }
 
 type Send = ReturnType<typeof useRoom>['send'];
 
-function Lobby({ game, me, room, send, quick }: { game: GameView; me?: PlayerView; room: string; send: Send; quick?: boolean }) {
+function Lobby({
+  game,
+  me,
+  room,
+  send,
+  quick,
+  onLeave,
+}: {
+  game: GameView;
+  me?: PlayerView;
+  room: string;
+  send: Send;
+  quick?: boolean;
+  onLeave: () => void;
+}) {
   const now = useNow(500);
   const [fleet, setFleet] = useState<Ship[]>(() => randomFleet(game.cfg));
   const [sel, setSel] = useState<number | null>(null);
@@ -229,6 +248,17 @@ function Lobby({ game, me, room, send, quick }: { game: GameView; me?: PlayerVie
         <p class="muted center-text">When time runs out, empty seats are filled with bots.</p>
       )}
       {!placing && game.mode === 'duel' && <p class="muted center-text">Waiting for your opponent to join.</p>}
+      {!placing && me && (
+        <button
+          class="btn wide"
+          onClick={() => {
+            send({ t: 'leave' });
+            onLeave();
+          }}
+        >
+          🚪 Leave (no loss)
+        </button>
+      )}
     </div>
   );
 }
@@ -371,13 +401,16 @@ function Results({
   send,
   room,
   onNewRoom,
+  onHome,
 }: {
   game: GameView;
   me?: PlayerView;
   send: Send;
   room: string;
   onNewRoom: (r: string) => void;
+  onHome: () => void;
 }) {
+  const now = useNow(500);
   const won = !!me && me.team === game.winnerTeam;
   useEffect(() => {
     if (me) (won ? haptic.win : haptic.lose)();
@@ -421,9 +454,7 @@ function Results({
           ))}
         </ul>
       </section>
-      <button class="btn primary wide big" onClick={() => send({ t: 'rematch' })}>
-        🔁 Rematch
-      </button>
+      <RematchBox game={game} me={me} send={send} now={now} onHome={onHome} />
       {me && (
         <button class="btn wide" onClick={brag}>
           📣 Share result & challenge friends
@@ -433,5 +464,51 @@ function Results({
         📨 Invite more players
       </button>
     </div>
+  );
+}
+
+function RematchBox({ game, me, send, now, onHome }: { game: GameView; me?: PlayerView; send: Send; now: number; onHome: () => void }) {
+  const r = game.rematch;
+  if (!me) return null;
+  if (!r) {
+    return (
+      <button class="btn primary wide big" onClick={() => (haptic.tap(), send({ t: 'rematch' }))}>
+        🔁 Rematch
+      </button>
+    );
+  }
+  const name = (id: string) => game.players.find((p) => p.id === id)?.name ?? '?';
+  const secs = Math.max(0, Math.ceil((r.deadline - now) / 1000));
+  const humans = game.players.filter((p) => !p.bot);
+  const yes = humans.filter((p) => r.yes.includes(p.id)).length;
+  if (r.yes.includes(me.id)) {
+    return (
+      <div class="banner">
+        🔁 Rematch: waiting for answers ({yes}/{humans.length} in) · <b>{secs}s</b>
+      </div>
+    );
+  }
+  if (r.no.includes(me.id)) return <div class="banner">You declined the rematch.</div>;
+  return (
+    <section class="card center">
+      <b>🔁 {name(r.by)} wants a rematch!</b>
+      <p class="muted">
+        {secs}s to answer. Declining or not answering doesn't count as a loss.
+      </p>
+      <div class="row" style={{ width: '100%' }}>
+        <button class="btn primary wide" onClick={() => (haptic.tap(), send({ t: 'rematchAnswer', yes: true }))}>
+          ✅ Accept
+        </button>
+        <button
+          class="btn wide"
+          onClick={() => {
+            send({ t: 'rematchAnswer', yes: false });
+            onHome();
+          }}
+        >
+          🚪 Decline
+        </button>
+      </div>
+    </section>
   );
 }

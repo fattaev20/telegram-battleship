@@ -1,6 +1,9 @@
 import { DurableObject } from 'cloudflare:workers';
 import {
   addBot,
+  answerRematch,
+  proposeRematch,
+  settleRematch,
   addPlayer,
   advance,
   armLobby,
@@ -17,7 +20,6 @@ import {
   modeFromRoomId,
   randomFleet,
   removePlayer,
-  resetForRematch,
   type ServerMsg,
   setFleet,
   shouldAutoStart,
@@ -186,11 +188,20 @@ export class Room extends DurableObject<Env> {
           }
         }
         return;
-      case 'rematch':
-        if (g.phase === 'finished') {
-          resetForRematch(g);
-          for (const p of g.players) if (p.bot) setFleet(g, p.id, randomFleet(g.cfg));
-          this.meta.recorded = false;
+      case 'rematch': {
+        const fresh = !g.rematch;
+        err = proposeRematch(g, me.id, now);
+        if (!err && fresh && g.rematch) this.ctx.waitUntil(this.inviteRematch(me.name));
+        break;
+      }
+      case 'rematchAnswer':
+        err = answerRematch(g, me.id, msg.yes);
+        if (!err && !msg.yes) this.info(`${me.name} declined the rematch`, me.id);
+        break;
+      case 'leave':
+        if (g.phase === 'lobby' && getPlayer(g, me.id)) {
+          removePlayer(g, me.id);
+          this.info(`${me.name} left`, me.id);
           cardChanged = true;
         }
         break;
@@ -211,6 +222,13 @@ export class Room extends DurableObject<Env> {
     const g = this.game;
     if (!g) return;
     const now = Date.now();
+    if (g.phase === 'finished') {
+      if (g.rematch && now >= g.rematch.deadline - 250) {
+        settleRematch(g, true);
+        await this.commit(true);
+      }
+      return;
+    }
     const due = now >= g.deadline - 250;
     let card = false;
     if (g.phase === 'lobby') {
@@ -233,6 +251,12 @@ export class Room extends DurableObject<Env> {
     if (shouldAutoStart(g)) start(g, now);
     advance(g, now);
     const prevPhase = this.meta.phase ?? 'lobby';
+    if (prevPhase === 'finished' && g.phase === 'lobby') {
+      // Rematch settled: fresh bot fleets, results get recorded again next time.
+      for (const p of g.players) if (p.bot) setFleet(g, p.id, randomFleet(g.cfg));
+      this.meta.recorded = false;
+      armLobby(g, now);
+    }
     const phaseChanged = prevPhase !== g.phase;
     if (phaseChanged) cardChanged = true;
     if (prevPhase === 'lobby' && g.phase !== 'lobby' && g.phase !== 'finished') this.ctx.waitUntil(this.notifyStart());
@@ -265,6 +289,10 @@ export class Room extends DurableObject<Env> {
     const g = this.game!;
     if (g.phase === 'placing') {
       await this.ctx.storage.setAlarm(g.deadline);
+      return;
+    }
+    if (g.phase === 'finished' && g.rematch) {
+      await this.ctx.storage.setAlarm(g.rematch.deadline);
       return;
     }
     if (g.phase === 'lobby' && g.deadline) {
@@ -332,6 +360,31 @@ export class Room extends DurableObject<Env> {
     await this.recording; // so the leaderboard includes the game that just ended
     await setLive(this.env.DB, card.chatId, this.meta.roomId!, this.liveSummary());
     await refreshBoard(this.env, card.chatId, card.title);
+  }
+
+  private info(msg: string, except?: string): void {
+    for (const ws of this.ctx.getWebSockets()) {
+      if ((ws.deserializeAttachment() as Attachment).id !== except) this.send(ws, { t: 'info', msg });
+    }
+  }
+
+  /** Rematch proposed: invite players who have the game closed. */
+  private async inviteRematch(by: string): Promise<void> {
+    const g = this.game!;
+    if (!this.env.BOT_TOKEN || !g.rematch) return;
+    const asked = g.rematch.yes;
+    await Promise.all(
+      g.players
+        .filter((p) => !p.bot && !asked.includes(p.id) && /^\d+$/.test(p.id) && this.ctx.getWebSockets(p.id).length === 0)
+        .map((p) =>
+          tg(this.env.BOT_TOKEN, 'sendMessage', {
+            chat_id: Number(p.id),
+            parse_mode: 'HTML',
+            text: `🔁 <b>${esc(by)}</b> wants a rematch!\nOpen the game within 30 seconds to accept or decline. No answer counts as a no, with no loss.`,
+            reply_markup: { inline_keyboard: [[{ text: '🔁 Open rematch', url: this.joinLink() }]] },
+          }),
+        ),
+    );
   }
 
   /** Battle called: ping players who have the game closed, so they come back to place their ships. */

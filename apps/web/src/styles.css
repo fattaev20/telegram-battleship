@@ -413,3 +413,7 @@ h2 {
   color: var(--hint);
   margin-top: 2px;
 }
+.toast.info {
+  background: var(--accent);
+  color: var(--accent-text);
+}

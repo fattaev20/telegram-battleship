@@ -13,6 +13,7 @@ export function useRoom(room: string, ref?: string) {
   const [game, setGame] = useState<GameView | null>(null);
   const [you, setYou] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [info, setInfo] = useState<string | null>(null);
   const [online, setOnline] = useState(false);
   const [pings, setPings] = useState<Ping[]>([]);
   const ws = useRef<WebSocket | null>(null);
@@ -39,6 +40,9 @@ export function useRoom(room: string, ref?: string) {
         } else if (msg.t === 'error') {
           setError(msg.msg);
           setTimeout(() => setError(null), 3000);
+        } else if (msg.t === 'info') {
+          setInfo(msg.msg);
+          setTimeout(() => setInfo(null), 3000);
         } else if (msg.t === 'ping') {
           setPings((p) => [...p.filter((x) => Date.now() - x.at < 4000), { ...msg, at: Date.now() }]);
         }
@@ -63,7 +67,7 @@ export function useRoom(room: string, ref?: string) {
   }, [room, ref]);
 
   const send = (m: ClientMsg) => ws.current?.readyState === WebSocket.OPEN && ws.current.send(JSON.stringify(m));
-  return { game, you, error, online, pings, send };
+  return { game, you, error, info, online, pings, send };
 }
 
 export function useNow(ms = 250): number {

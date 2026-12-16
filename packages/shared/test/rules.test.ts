@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   addPlayer,
+  answerRematch,
+  proposeRematch,
+  settleRematch,
   armLobby,
   EXTEND_MS,
   extendLobby,
@@ -264,5 +267,39 @@ describe('teams', () => {
     expect(g.phase).toBe('lobby');
     expect(g.players).toHaveLength(4);
     expect(g.players.every((p) => !p.ready && !p.ships)).toBe(true);
+  });
+});
+
+describe('rematch invites', () => {
+  const finished = () => {
+    const g = createGame('ffa');
+    ready(g, ['a', 'b', 'c']);
+    addPlayer(g, 'bot-1', 'Bot', true);
+    g.players[3].ships = randomFleet(g.cfg, seeded(8));
+    g.players[3].ready = true;
+    start(g, 0);
+    g.phase = 'finished';
+    return g;
+  };
+
+  it('waits for every human, then keeps only those who accepted', () => {
+    const g = finished();
+    expect(proposeRematch(g, 'a', 0)).toBeNull();
+    expect(g.phase).toBe('finished');
+    expect(g.rematch!.yes).toEqual(['a', 'bot-1']);
+    answerRematch(g, 'b', false);
+    expect(g.phase).toBe('finished');
+    proposeRematch(g, 'c', 1); // second "rematch" tap = accept
+    expect(g.phase).toBe('lobby');
+    expect(g.players.map((p) => p.id)).toEqual(['a', 'c', 'bot-1']);
+    expect(g.rematch).toBeNull();
+  });
+
+  it('treats silence as no when time runs out', () => {
+    const g = finished();
+    proposeRematch(g, 'b', 0);
+    settleRematch(g, true);
+    expect(g.players.map((p) => p.id)).toEqual(['b', 'bot-1']);
+    expect(g.host).toBe('b');
   });
 });

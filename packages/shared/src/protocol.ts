@@ -10,9 +10,12 @@ export type ClientMsg =
   | { t: 'extend' }
   | { t: 'kick'; id: string }
   | { t: 'ping'; shot: Shot }
-  | { t: 'rematch' };
+  | { t: 'rematch' }
+  | { t: 'rematchAnswer'; yes: boolean }
+  | { t: 'leave' };
 
 export type ServerMsg =
   | { t: 'state'; you: string; game: GameView }
   | { t: 'error'; msg: string }
+  | { t: 'info'; msg: string }
   | { t: 'ping'; from: string; shot: Shot };

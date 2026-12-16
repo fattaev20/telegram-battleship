@@ -1,4 +1,4 @@
-import { type Game, type Mark, type Mode, type Phase, type Ship, type ShotEvent, type Config, type Shot, shipCells, key } from './rules';
+import { type Game, type Rematch, type Mark, type Mode, type Phase, type Ship, type ShotEvent, type Config, type Shot, shipCells, key } from './rules';
 
 export interface PlayerView {
   id: string;
@@ -29,6 +29,7 @@ export interface GameView {
   winnerTeam: number | null;
   events: ShotEvent[];
   players: PlayerView[];
+  rematch: Rematch | null;
   /** The viewer's queued shots this round. */
   myPending: Shot[];
 }
@@ -46,6 +47,7 @@ export function viewFor(g: Game, viewerId: string): GameView {
     winnerTeam: g.winnerTeam,
     events: g.events,
     myPending: g.pending[viewerId] ?? [],
+    rematch: g.rematch ?? null,
     players: g.players.map((p) => {
       const friendly = !!me && p.team === me.team;
       const ships = (p.ships ?? []).filter(
