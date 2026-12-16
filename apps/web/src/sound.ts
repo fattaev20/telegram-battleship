@@ -231,7 +231,7 @@ export const sfx = {
   /** Cannonball plunges into the sea. */
   miss() {
     const c = audio();
-    if (!c || sample(c, 'miss', 1)) return;
+    if (!c || sample(c, 'miss', 0.4)) return;
     tone(c, { dur: 0.1, vol: 0.2, freq: 600, to: 180 });
     burst(c, { at: 0.03, dur: 0.6, vol: 0.32, type: 'bandpass', from: 1400, to: 350, q: 0.7 });
     burst(c, { at: 0.18, dur: 0.5, vol: 0.12, type: 'highpass', from: 4000, to: 2500 });
