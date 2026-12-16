@@ -1,0 +1,30 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "telegram-battleship",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-06-01",
+  // The Mini App build is served by this same Worker (free static assets).
+  "assets": {
+    "directory": "../web/dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/tg/*", "/setup"]
+  },
+  "durable_objects": {
+    "bindings": [
+      { "name": "ROOM", "class_name": "Room" },
+      { "name": "MATCH", "class_name": "Matchmaker" }
+    ]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room", "Matchmaker"] }],
+  "d1_databases": [
+    // Create with: npx wrangler d1 create battleship   (then paste the id here)
+    { "binding": "DB", "database_name": "battleship", "database_id": "REPLACE_WITH_D1_ID" }
+  ],
+  "vars": {
+    // Your bot's @username without the @, and the Mini App short name set in @BotFather (/newapp).
+    "BOT_USERNAME": "your_battleship_bot",
+    "APP_SHORT_NAME": "play"
+  }
+  // Secrets (wrangler secret put): BOT_TOKEN, WEBHOOK_SECRET
+}

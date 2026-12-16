@@ -1,0 +1,19 @@
+{
+  "name": "@battleship/worker",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "db:init": "wrangler d1 execute battleship --remote --file=schema.sql",
+    "db:init:local": "wrangler d1 execute battleship --local --file=schema.sql"
+  },
+  "dependencies": {
+    "@battleship/shared": "*",
+    "grammy": "^1.48.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261214.1",
+    "wrangler": "^4.174.0"
+  }
+}

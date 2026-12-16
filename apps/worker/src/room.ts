@@ -1,0 +1,292 @@
+import { DurableObject } from 'cloudflare:workers';
+import {
+  addPlayer,
+  botTurn,
+  type ClientMsg,
+  createGame,
+  fire,
+  type Game,
+  getPlayer,
+  modeFromRoomId,
+  randomFleet,
+  removePlayer,
+  resetForRematch,
+  type ServerMsg,
+  setFleet,
+  shouldAutoStart,
+  simultaneous,
+  start,
+  timeout,
+  viewFor,
+} from '@battleship/shared';
+import { recordGame } from './db';
+import { appLink, type Env, roomPayload } from './env';
+import { esc, tg } from './tg';
+
+interface Card {
+  chatId: number;
+  messageId: number;
+  title?: string;
+  inviter?: number;
+}
+
+interface Meta {
+  roomId?: string;
+  card?: Card;
+  recorded?: boolean;
+}
+
+interface Attachment {
+  id: string;
+  name: string;
+}
+
+const BOT_NAMES = ['Admiral Byte', 'Captain Pixel', 'Sea Wolf', 'Iron Anchor', 'Storm Petrel', 'Old Kraken'];
+const BOT_DELAY_MS = 900;
+
+/** One Durable Object per match/lobby. Holds the authoritative game and every player's WebSocket. */
+export class Room extends DurableObject<Env> {
+  private game: Game | null = null;
+  private meta: Meta = {};
+
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    ctx.blockConcurrencyWhile(async () => {
+      this.game = (await ctx.storage.get<Game>('g')) ?? null;
+      this.meta = (await ctx.storage.get<Meta>('meta')) ?? {};
+    });
+  }
+
+  private ensure(roomId: string): Game | null {
+    if (this.game) return this.game;
+    const mode = modeFromRoomId(roomId);
+    if (!mode) return null;
+    this.game = createGame(mode);
+    this.meta.roomId = roomId;
+    return this.game;
+  }
+
+  async fetch(req: Request): Promise<Response> {
+    const url = new URL(req.url);
+    if (url.pathname === '/init') {
+      const { roomId, card } = (await req.json()) as { roomId: string; card: Card };
+      if (!this.ensure(roomId)) return new Response('bad room', { status: 400 });
+      this.meta.card = card;
+      await this.save();
+      return new Response('ok');
+    }
+
+    const roomId = url.searchParams.get('room') ?? '';
+    const g = this.ensure(roomId);
+    if (!g) return new Response('bad room', { status: 400 });
+    if (req.headers.get('Upgrade') !== 'websocket') return new Response('expected websocket', { status: 426 });
+
+    const id = req.headers.get('x-user-id')!;
+    const name = req.headers.get('x-user-name') ?? 'Player';
+    const pair = new WebSocketPair();
+    const [client, server] = [pair[0], pair[1]];
+    this.ctx.acceptWebSocket(server, [id]);
+    server.serializeAttachment({ id, name } satisfies Attachment);
+
+    const err = addPlayer(g, id, name);
+    if (err) this.send(server, { t: 'error', msg: `${err}. You are watching.` });
+    await this.commit(true);
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer): Promise<void> {
+    const g = this.game;
+    if (!g || typeof raw !== 'string') return;
+    const me = ws.deserializeAttachment() as Attachment;
+    let msg: ClientMsg;
+    try {
+      msg = JSON.parse(raw);
+    } catch {
+      return;
+    }
+    const now = Date.now();
+    const isHost = g.host === me.id;
+    let err: string | null = null;
+    let cardChanged = false;
+
+    switch (msg.t) {
+      case 'fleet':
+        err = setFleet(g, me.id, msg.ships);
+        cardChanged = true;
+        break;
+      case 'unready': {
+        const p = getPlayer(g, me.id);
+        if (p && g.phase === 'lobby') p.ready = false;
+        break;
+      }
+      case 'start':
+        err = isHost ? start(g, now) : 'Only the host can start';
+        break;
+      case 'fire':
+        err = fire(g, me.id, msg.shot, now);
+        break;
+      case 'addBot': {
+        if (g.phase !== 'lobby') {
+          err = 'Game already started';
+          break;
+        }
+        if (!getPlayer(g, me.id)) {
+          err = 'Join first';
+          break;
+        }
+        const n = g.players.filter((p) => p.bot).length;
+        const botId = `bot-${n + 1}`;
+        err = addPlayer(g, botId, `🤖 ${BOT_NAMES[n % BOT_NAMES.length]}`, true);
+        if (!err) setFleet(g, botId, randomFleet(g.cfg));
+        cardChanged = true;
+        break;
+      }
+      case 'kick':
+        if (isHost && msg.id !== me.id) removePlayer(g, msg.id);
+        cardChanged = true;
+        break;
+      case 'ping':
+        // Team mode: suggest a target to teammates.
+        if (g.mode === 'teams') {
+          const p = getPlayer(g, me.id);
+          for (const ws2 of this.ctx.getWebSockets()) {
+            const q = getPlayer(g, (ws2.deserializeAttachment() as Attachment).id);
+            if (p && q && q.team === p.team) this.send(ws2, { t: 'ping', from: me.id, shot: msg.shot });
+          }
+        }
+        return;
+      case 'rematch':
+        if (g.phase === 'finished') {
+          resetForRematch(g);
+          for (const p of g.players) if (p.bot) setFleet(g, p.id, randomFleet(g.cfg));
+          this.meta.recorded = false;
+          cardChanged = true;
+        }
+        break;
+    }
+    if (err) this.send(ws, { t: 'error', msg: err });
+    await this.commit(cardChanged);
+  }
+
+  async webSocketClose(ws: WebSocket, code: number): Promise<void> {
+    try {
+      ws.close(code, 'bye');
+    } catch {
+      /* already closed */
+    }
+  }
+
+  async alarm(): Promise<void> {
+    const g = this.game;
+    if (!g || g.phase !== 'playing') return;
+    const now = Date.now();
+    if (!botTurn(g, now) && now >= g.deadline - 250) timeout(g, now);
+    await this.commit(false);
+  }
+
+  /** Auto-start, persist, notify, schedule timers, record results. */
+  private async commit(cardChanged: boolean): Promise<void> {
+    const g = this.game!;
+    const wasLobby = g.phase === 'lobby';
+    if (shouldAutoStart(g)) start(g, Date.now());
+    if (wasLobby && g.phase !== 'lobby') cardChanged = true;
+
+    if (g.phase === 'finished' && !this.meta.recorded) {
+      this.meta.recorded = true;
+      cardChanged = true;
+      this.ctx.waitUntil(
+        recordGame(this.env.DB, g, this.meta.card && { chatId: this.meta.card.chatId, title: this.meta.card.title }).catch(
+          (e) => console.error('record', e),
+        ),
+      );
+      this.ctx.waitUntil(this.postResults());
+    }
+
+    await this.save();
+    this.broadcast();
+    await this.schedule();
+    if (cardChanged) this.ctx.waitUntil(this.updateCard());
+  }
+
+  private async schedule(): Promise<void> {
+    const g = this.game!;
+    if (g.phase !== 'playing') {
+      await this.ctx.storage.deleteAlarm();
+      return;
+    }
+    const botMoves = !simultaneous(g) && getPlayer(g, g.turn!)?.bot;
+    await this.ctx.storage.setAlarm(botMoves ? Date.now() + BOT_DELAY_MS : g.deadline);
+  }
+
+  private async save(): Promise<void> {
+    await this.ctx.storage.put({ g: this.game, meta: this.meta });
+  }
+
+  private send(ws: WebSocket, msg: ServerMsg): void {
+    try {
+      ws.send(JSON.stringify(msg));
+    } catch {
+      /* socket gone */
+    }
+  }
+
+  private broadcast(): void {
+    const g = this.game!;
+    for (const ws of this.ctx.getWebSockets()) {
+      const { id } = ws.deserializeAttachment() as Attachment;
+      this.send(ws, { t: 'state', you: id, game: viewFor(g, id) });
+    }
+  }
+
+  // ---------- group chat lobby card ----------
+
+  private joinLink(): string {
+    return appLink(this.env, roomPayload(this.meta.roomId!, this.meta.card?.inviter));
+  }
+
+  private async updateCard(): Promise<void> {
+    const card = this.meta.card;
+    const g = this.game!;
+    if (!card || !this.env.BOT_TOKEN) return;
+    const modeName = g.mode === 'duel' ? '⚔️ Duel' : g.mode === 'teams' ? '🤝 Team battle' : '💥 Free-for-all';
+    const roster = g.players.map((p) => `${p.ready ? '✅' : '⏳'} ${esc(p.name)}`).join('\n') || '<i>Nobody yet</i>';
+    let status: string;
+    let button: string;
+    if (g.phase === 'lobby') {
+      status = `${g.players.length}/${g.cfg.maxPlayers} joined`;
+      button = '⚓ Join battle';
+    } else if (g.phase === 'playing') {
+      status = 'Battle in progress 🔥';
+      button = '👀 Watch';
+    } else {
+      status = 'Battle over 🏁';
+      button = '🔁 Rematch';
+    }
+    await tg(this.env.BOT_TOKEN, 'editMessageText', {
+      chat_id: card.chatId,
+      message_id: card.messageId,
+      parse_mode: 'HTML',
+      text: `<b>${modeName}</b> · ${status}\n\n${roster}`,
+      reply_markup: { inline_keyboard: [[{ text: button, url: this.joinLink() }]] },
+    });
+  }
+
+  private async postResults(): Promise<void> {
+    const card = this.meta.card;
+    const g = this.game!;
+    if (!card || !this.env.BOT_TOKEN) return;
+    const medals = ['🥇', '🥈', '🥉'];
+    const lines = [...g.players]
+      .sort((a, b) => (a.place ?? 99) - (b.place ?? 99))
+      .map((p, i) => {
+        const acc = p.shots ? Math.round((100 * p.hits) / p.shots) : 0;
+        return `${medals[i] ?? `${i + 1}.`} ${esc(p.name)} · ${p.kills} sunk fleets · ${acc}% accuracy`;
+      });
+    await tg(this.env.BOT_TOKEN, 'sendMessage', {
+      chat_id: card.chatId,
+      parse_mode: 'HTML',
+      text: `🏁 <b>Battle results</b>\n\n${lines.join('\n')}\n\n/top for the group leaderboard`,
+      reply_markup: { inline_keyboard: [[{ text: '🔁 Rematch', url: this.joinLink() }]] },
+    });
+  }
+}
