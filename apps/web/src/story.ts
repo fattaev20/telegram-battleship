@@ -64,31 +64,33 @@ async function draw(game: GameView, me: PlayerView, won: boolean): Promise<HTMLC
   const result = (won ? T('victory') : T('defeated')).replace(/[!！]/g, '');
   caps(g, result, W / 2, 240, 4);
 
-  // Flagship model, feathered into the backdrop.
+  // Flagship model: the full-quality render as a framed print.
   try {
     const im = await loadImg(`/story/${skin.id}.jpg`);
-    const w = 860;
-    const h = (im.height / im.width) * w;
-    const o = document.createElement('canvas');
-    o.width = w;
-    o.height = h;
-    const og = o.getContext('2d')!;
-    og.drawImage(im, 0, 0, w, h);
-    og.globalCompositeOperation = 'destination-in';
-    // Elliptical fade that reaches zero before the picture's edges, so no box shows.
-    og.setTransform(w / h, 0, 0, 1, 0, 0);
-    const mask = og.createRadialGradient(h / 2, h / 2, h * 0.34, h / 2, h / 2, h * 0.5);
-    mask.addColorStop(0, 'rgba(0,0,0,1)');
-    mask.addColorStop(1, 'rgba(0,0,0,0)');
-    og.fillStyle = mask;
-    og.fillRect(0, 0, h, h);
-    g.drawImage(o, (W - w) / 2, 256);
+    const w = 760;
+    const x = (W - w) / 2;
+    const y = 296;
+    g.save();
+    g.shadowColor = 'rgba(43,38,32,0.35)';
+    g.shadowBlur = 48;
+    g.shadowOffsetY = 16;
+    g.fillStyle = '#2b2620';
+    g.beginPath();
+    g.roundRect(x, y, w, w, 24);
+    g.fill();
+    g.restore();
+    g.save();
+    g.beginPath();
+    g.roundRect(x, y, w, w, 24);
+    g.clip();
+    g.drawImage(im, x, y, w, w);
+    g.restore();
   } catch {
     /* image missing: card still works without it */
   }
   g.fillStyle = INK;
   g.font = serif(48);
-  caps(g, T(`skin_${skin.id}` as Key), W / 2, 1096, 4);
+  caps(g, T(`skin_${skin.id}` as Key), W / 2, 1112, 4);
 
   // Battle map (left) and stats (right).
   const b = shownBoard(game, me);
@@ -97,7 +99,7 @@ async function draw(game: GameView, me: PlayerView, won: boolean): Promise<HTMLC
   const gap = n > 8 ? 5 : 8;
   const cell = (size - gap * (n - 1)) / n;
   const x0 = 90;
-  const y0 = 1160;
+  const y0 = 1176;
   const ships = new Set(b.ships.flatMap((s) => shipCells(s).map(([x, y]) => key(x, y))));
   for (let y = 0; y < n; y++)
     for (let x = 0; x < n; x++) {

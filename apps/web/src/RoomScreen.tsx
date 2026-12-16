@@ -605,6 +605,7 @@ function Results({
 
   const [storyBusy, setStoryBusy] = useState(false);
   const [igNote, setIgNote] = useState('');
+  const [pickStory, setPickStory] = useState(false);
   const insta = async () => {
     if (!me) return;
     setStoryBusy(true);
@@ -659,16 +660,21 @@ function Results({
         </ul>
       </section>
       <RematchBox game={game} me={me} send={send} now={now} onHome={onHome} />
-      {me && canStory() && (
-        <button class="btn tint wide" disabled={storyBusy} onClick={story}>
-          {T('btn_story')}
-        </button>
-      )}
-      {me && (
-        <button class="btn tint wide" disabled={storyBusy} onClick={insta}>
-          {T('btn_instagram')}
-        </button>
-      )}
+      {me &&
+        (pickStory ? (
+          <div class="row">
+            <button class="btn tint" style={{ flex: 1 }} disabled={storyBusy} onClick={() => (setPickStory(false), story())}>
+              {T('story_tg')}
+            </button>
+            <button class="btn tint" style={{ flex: 1 }} disabled={storyBusy} onClick={() => (setPickStory(false), insta())}>
+              {T('story_ig')}
+            </button>
+          </div>
+        ) : (
+          <button class="btn tint wide" disabled={storyBusy} onClick={() => (canStory() ? setPickStory(true) : insta())}>
+            {T('btn_story')}
+          </button>
+        ))}
       {igNote && <p class="muted center-text lines-2">{igNote}</p>}
       {me && (
         <button class="btn tint wide" onClick={brag}>
