@@ -27,8 +27,8 @@ function loadImg(src: string): Promise<HTMLImageElement> {
   });
 }
 
-const INK = '#2b2620';
-const MUTED = '#6f6558';
+const INK = '#efe6d6';
+const MUTED = '#a3998b';
 const serif = (px: number, w = 700) => `${w} ${px}px Georgia, 'Times New Roman', 'Noto Serif', serif`;
 const sans = (px: number, w = 500) => `${w} ${px}px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif`;
 
@@ -48,10 +48,10 @@ async function draw(game: GameView, me: PlayerView, won: boolean): Promise<HTMLC
   const g = c.getContext('2d')!;
   const skin = skinOf(me.fx);
 
-  // Parchment studio backdrop with a soft vignette.
+  // Dark studio backdrop matching the ship renders, with a soft vignette.
   const bg = g.createRadialGradient(W / 2, H * 0.4, 100, W / 2, H * 0.45, H * 0.8);
-  bg.addColorStop(0, '#ebe5dc');
-  bg.addColorStop(1, '#c9c0b3');
+  bg.addColorStop(0, '#3b3631');
+  bg.addColorStop(1, '#141311');
   g.fillStyle = bg;
   g.fillRect(0, 0, W, H);
 
@@ -64,33 +64,31 @@ async function draw(game: GameView, me: PlayerView, won: boolean): Promise<HTMLC
   const result = (won ? T('victory') : T('defeated')).replace(/[!！]/g, '');
   caps(g, result, W / 2, 240, 4);
 
-  // Flagship model: the full-quality render as a framed print.
+  // Flagship model: the full-quality render.
   try {
     const im = await loadImg(`/story/${skin.id}.jpg`);
-    const w = 760;
+    const w = 820;
     const x = (W - w) / 2;
-    const y = 296;
-    g.save();
-    g.shadowColor = 'rgba(43,38,32,0.35)';
-    g.shadowBlur = 48;
-    g.shadowOffsetY = 16;
-    g.fillStyle = '#2b2620';
-    g.beginPath();
-    g.roundRect(x, y, w, w, 24);
-    g.fill();
-    g.restore();
-    g.save();
-    g.beginPath();
-    g.roundRect(x, y, w, w, 24);
-    g.clip();
-    g.drawImage(im, x, y, w, w);
-    g.restore();
+    const y = 268;
+    // Feather the edges so the render melts into the matching backdrop.
+    const o = document.createElement('canvas');
+    o.width = w;
+    o.height = w;
+    const og = o.getContext('2d')!;
+    og.drawImage(im, 0, 0, w, w);
+    og.globalCompositeOperation = 'destination-in';
+    const mask = og.createRadialGradient(w / 2, w / 2, w * 0.36, w / 2, w / 2, w * 0.5);
+    mask.addColorStop(0, 'rgba(0,0,0,1)');
+    mask.addColorStop(1, 'rgba(0,0,0,0)');
+    og.fillStyle = mask;
+    og.fillRect(0, 0, w, w);
+    g.drawImage(o, x, y);
   } catch {
     /* image missing: card still works without it */
   }
   g.fillStyle = INK;
   g.font = serif(48);
-  caps(g, T(`skin_${skin.id}` as Key), W / 2, 1112, 4);
+  caps(g, T(`skin_${skin.id}` as Key), W / 2, 1128, 4);
 
   // Battle map (left) and stats (right).
   const b = shownBoard(game, me);
@@ -107,12 +105,12 @@ async function draw(game: GameView, me: PlayerView, won: boolean): Promise<HTMLC
       const m = b.marks[k];
       const px = x0 + x * (cell + gap);
       const py = y0 + y * (cell + gap);
-      g.fillStyle = m === 'sunk' ? '#8e2a20' : m === 'hit' ? '#b8522a' : ships.has(k) ? '#7a6650' : m === 'miss' ? '#e6dfd4' : '#cbc1b3';
+      g.fillStyle = m === 'sunk' ? '#8e2a20' : m === 'hit' ? '#b8522a' : ships.has(k) ? '#7a6650' : m === 'miss' ? '#2a2724' : '#47413b';
       g.beginPath();
       g.roundRect(px, py, cell, cell, cell * 0.16);
       g.fill();
       if (m === 'miss') {
-        g.fillStyle = '#8c8173';
+        g.fillStyle = '#8f8678';
         g.beginPath();
         g.arc(px + cell / 2, py + cell / 2, cell * 0.14, 0, Math.PI * 2);
         g.fill();
@@ -146,7 +144,7 @@ async function draw(game: GameView, me: PlayerView, won: boolean): Promise<HTMLC
   });
 
   // Footer
-  g.strokeStyle = 'rgba(43,38,32,0.25)';
+  g.strokeStyle = 'rgba(239,230,214,0.2)';
   g.lineWidth = 2;
   g.beginPath();
   g.moveTo(140, H - 208);
