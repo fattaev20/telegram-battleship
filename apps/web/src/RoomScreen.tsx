@@ -16,7 +16,7 @@ import { type Key, skinOf } from '@battleship/shared';
 import { useNow, useRoom } from './net';
 import { askWriteAccess, haptic, share } from './tg';
 import { T, TE, lang } from './lang';
-import { canStory, shareStory } from './story';
+import { canStory, shareInstagram, shareStory } from './story';
 import { sfx } from './sound';
 
 const TEAM = [
@@ -604,6 +604,19 @@ function Results({
   };
 
   const [storyBusy, setStoryBusy] = useState(false);
+  const [igNote, setIgNote] = useState('');
+  const insta = async () => {
+    if (!me) return;
+    setStoryBusy(true);
+    setIgNote('');
+    try {
+      if ((await shareInstagram(game, me, won)) === 'saved') setIgNote(T('ig_saved'));
+    } catch (e) {
+      console.error('instagram', e);
+    } finally {
+      setStoryBusy(false);
+    }
+  };
   const story = async () => {
     if (!me) return;
     setStoryBusy(true);
@@ -651,6 +664,12 @@ function Results({
           {T('btn_story')}
         </button>
       )}
+      {me && (
+        <button class="btn tint wide" disabled={storyBusy} onClick={insta}>
+          {T('btn_instagram')}
+        </button>
+      )}
+      {igNote && <p class="muted center-text lines-2">{igNote}</p>}
       {me && (
         <button class="btn tint wide" onClick={brag}>
           {T('share_result')}

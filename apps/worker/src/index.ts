@@ -42,7 +42,14 @@ export default {
       const img = await getStory(env.DB, story);
       if (!img) return new Response('not found', { status: 404 });
       return new Response(img, {
-        headers: { 'content-type': 'image/jpeg', 'cache-control': 'public, max-age=86400', 'x-content-type-options': 'nosniff' },
+        headers: {
+          'content-type': 'image/jpeg',
+          'cache-control': 'public, max-age=86400',
+          'x-content-type-options': 'nosniff',
+          // Telegram's downloadFile (Instagram flow) fetches it from its web client too.
+          'access-control-allow-origin': '*',
+          ...(url.searchParams.has('dl') ? { 'content-disposition': 'attachment; filename="ship-arena.jpg"' } : {}),
+        },
       });
     }
 
@@ -58,6 +65,8 @@ export default {
           ctx.waitUntil(ensureUser(env.DB, user, ref).catch((e) => console.error('ensureUser', e)));
           const skin = await getSkin(env.DB, user.id).catch(() => undefined);
           const headers = new Headers(req.headers);
+          // Identity headers come only from the server, never from the client.
+          for (const h of [...headers.keys()]) if (h.startsWith('x-user-')) headers.delete(h);
           if (skin) headers.set('x-user-skin', skin);
           headers.set('x-user-id', String(user.id));
           headers.set('x-user-name', displayName(user));
@@ -109,8 +118,11 @@ export default {
         }
         case '/api/story': {
           if (req.method !== 'POST') return json({ error: 'method' }, 405);
-          if (Number(req.headers.get('content-length') ?? 0) > 1_500_000) return json({ error: 'too big' }, 413);
-          const id = await saveStory(env.DB, user.id, await req.arrayBuffer());
+          const len = Number(req.headers.get('content-length'));
+          if (!len || len > 1_500_000) return json({ error: 'too big' }, 413);
+          const body = await req.arrayBuffer();
+          if (body.byteLength > 1_500_000) return json({ error: 'too big' }, 413);
+          const id = await saveStory(env.DB, user.id, body);
           return id ? json({ url: `${url.origin}/story/${id}.jpg` }) : json({ error: 'bad image' }, 400);
         }
         case '/api/skin': {

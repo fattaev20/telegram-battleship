@@ -15,6 +15,8 @@ interface WebAppSDK {
     notificationOccurred(s: 'error' | 'success' | 'warning'): void;
   };
   isVersionAtLeast?(v: string): boolean;
+  downloadFile?(params: { url: string; file_name: string }, cb?: (ok: boolean) => void): void;
+  openLink?(url: string): void;
   requestWriteAccess?(cb?: (allowed: boolean) => void): void;
 }
 

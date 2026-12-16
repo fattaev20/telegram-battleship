@@ -176,3 +176,43 @@ export async function shareStory(game: GameView, me: PlayerView, won: boolean): 
     widget_link: { url: `https://t.me/${bot}${app ? `/${app}` : ''}?startapp=r_${myId}`, name: T('story_link') },
   });
 }
+
+/** Uploads the card and returns its public URL. */
+async function upload(canvas: HTMLCanvasElement): Promise<{ blob: Blob; url: string }> {
+  const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/jpeg', 0.9));
+  if (!blob) throw new Error('canvas');
+  const res = await fetch(api('/api/story'), { method: 'POST', body: blob, headers: { 'content-type': 'image/jpeg' } });
+  if (!res.ok) throw new Error(`${res.status}`);
+  const { url } = (await res.json()) as { url: string };
+  return { blob, url };
+}
+
+/**
+ * Instagram Stories: there is no web API, so hand the picture to the phone.
+ * The share sheet (with Instagram in it) where the app allows it; otherwise Telegram saves it to the phone.
+ * Returns 'shared', 'saved' (user then posts it from Instagram) or 'none'.
+ */
+export async function shareInstagram(game: GameView, me: PlayerView, won: boolean): Promise<'shared' | 'saved' | 'none'> {
+  const canvas = await draw(game, me, won);
+  const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/jpeg', 0.9));
+  if (!blob) throw new Error('canvas');
+  const file = new File([blob], 'ship-arena.jpg', { type: 'image/jpeg' });
+  if (navigator.canShare?.({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file] });
+      return 'shared';
+    } catch (e) {
+      if ((e as Error).name === 'AbortError') return 'none';
+    }
+  }
+  if (WebApp?.downloadFile && WebApp.isVersionAtLeast?.('8.0')) {
+    const { url } = await upload(canvas);
+    return new Promise((ok) => WebApp!.downloadFile!({ url: `${url}?dl=1`, file_name: 'ship-arena.jpg' }, (done) => ok(done ? 'saved' : 'none')));
+  }
+  // Plain browser: download link.
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'ship-arena.jpg';
+  a.click();
+  return 'saved';
+}

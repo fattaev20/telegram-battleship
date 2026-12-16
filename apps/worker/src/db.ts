@@ -28,8 +28,10 @@ export async function setSkin(db: D1Database, id: number, skin: string): Promise
 }
 
 export async function getSkin(db: D1Database, id: number): Promise<string | undefined> {
-  const r = await db.prepare('SELECT skin FROM users WHERE id = ?1').bind(id).first<{ skin: string | null }>();
-  return r?.skin ?? undefined;
+  const r = await db.prepare('SELECT skin, referrals FROM users WHERE id = ?1').bind(id).first<{ skin: string | null; referrals: number }>();
+  // Re-check the unlock: thresholds can rise after a design was picked.
+  const s = skinById(r?.skin);
+  return s && (r?.referrals ?? 0) >= s.need ? s.id : undefined;
 }
 
 /** An inviter whose friend just finished their first real game. */
