@@ -1086,7 +1086,7 @@ b {
   width: 20px;
   height: 20px;
   flex: none;
-  border-radius: var(--s1);
+  object-fit: contain;
   vertical-align: -4px;
   margin-right: var(--s2);
 }
@@ -1097,15 +1097,14 @@ b {
 .badge-opt {
   position: relative;
   padding: 0;
-  border: 2px solid transparent;
+  border: 0;
   border-radius: var(--r1);
   background: none;
   aspect-ratio: 1;
   cursor: pointer;
-  overflow: hidden;
 }
-.badge-opt img { width: 100%; height: 100%; display: block; }
-.badge-opt.on { border-color: var(--accent); }
+.badge-opt img { width: 100%; height: 100%; display: block; object-fit: contain; }
+.badge-opt.on { outline: 2px solid var(--accent); outline-offset: 2px; }
 .badge-opt.locked { cursor: default; }
 .badge-opt.locked img { filter: grayscale(1) brightness(0.45); }
 .badge-lock {
