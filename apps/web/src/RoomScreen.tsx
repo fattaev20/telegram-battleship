@@ -124,6 +124,9 @@ function Countdown({ deadline, label, warnAt = 5 }: { deadline: number; label: s
 function Roster({ game, me, send }: { game: GameView; me?: PlayerView; send: Send }) {
   const isHost = game.host === me?.id;
   const lobby = game.phase === 'lobby';
+  // Bots can be dropped by any player until the battle starts; people only by the host in the lobby.
+  const canRemove = (p: PlayerView) =>
+    !!me && p.id !== me.id && (p.bot ? lobby || game.phase === 'placing' : isHost && lobby);
   const show = (p: PlayerView) => (
     <li key={p.id}>
       <span class="who">
@@ -133,7 +136,7 @@ function Roster({ game, me, send }: { game: GameView; me?: PlayerView; send: Sen
         {p.name}
         {p.id === game.host && <span class="tag">{T('host')}</span>}
       </span>
-      {isHost && lobby && p.id !== me?.id && (
+      {canRemove(p) && (
         <button class="icon-btn" aria-label={T('remove')} title={T('remove')} onClick={() => send({ t: 'kick', id: p.id })}>
           ✕
         </button>

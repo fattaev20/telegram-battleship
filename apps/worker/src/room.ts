@@ -267,10 +267,18 @@ export class Room extends DurableObject<Env> {
         err = getPlayer(g, me.id) ? extendLobby(g, now) : 'Join first';
         cardChanged = true;
         break;
-      case 'kick':
-        if (isHost && msg.id !== me.id) removePlayer(g, msg.id, now);
+      case 'kick': {
+        // Any player can drop a bot before the battle; only the host can remove people, and only in the lobby.
+        const target = getPlayer(g, msg.id);
+        if (!target || msg.id === me.id) break;
+        if (target.bot ? !getPlayer(g, me.id) || (g.phase !== 'lobby' && g.phase !== 'placing') : !isHost || g.phase !== 'lobby') {
+          err = target.bot ? 'Join first' : 'Only the host can remove players';
+          break;
+        }
+        removePlayer(g, msg.id, now);
         cardChanged = true;
         break;
+      }
       case 'rematch': {
         const fresh = !g.rematch;
         err = proposeRematch(g, me.id, now);
