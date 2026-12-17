@@ -21,9 +21,12 @@ export interface DailyState {
   finished?: number;
 }
 
+/** "9 h 26 min" in the player's language. */
 const hm = (ms: number) => {
-  const m = Math.max(1, Math.ceil(ms / 60_000));
-  return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
+  const total = Math.max(1, Math.ceil(ms / 60_000));
+  const h = Math.floor(total / 60);
+  const m = total % 60;
+  return h ? T('dur_hm', { h, m }) : T('dur_m', { m });
 };
 
 export function Daily({ onBack, refId }: { onBack: () => void; refId?: string }) {
