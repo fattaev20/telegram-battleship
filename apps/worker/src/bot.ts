@@ -230,7 +230,7 @@ export function inviteArticle(env: Env, from: From, L: Lang = langOf(from.langua
     title: t(L, 'invite_title'),
     description: t(L, 'invite_desc'),
     input_message_content: { message_text: t(L, 'invite_text', { name: esc(from.first_name) }), parse_mode: 'HTML' },
-    reply_markup: new InlineKeyboard().url(t(L, 'btn_accept_ch'), appLink(env, `r_${from.id}`)),
+    reply_markup: new InlineKeyboard().url(t(L, 'btn_play_now'), appLink(env, `r_${from.id}`)),
   };
 }
 
