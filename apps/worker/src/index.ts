@@ -3,7 +3,7 @@ import { langOf, modeFromRoomId } from '@battleship/shared';
 import { displayName, verifyInitData } from './auth';
 import { bragArticle, challengeArticle, inviteArticle, makeBot, setupBot } from './bot';
 import { tg } from './tg';
-import { ensureUser, getProfile, getSkin, getStory, saveStory, setSkin, topGroups, topPlayers } from './db';
+import { ensureUser, getProfile, getSkin, getStory, saveStory, setNick, setSkin, topGroups, topPlayers } from './db';
 import type { Env } from './env';
 
 export { Room } from './room';
@@ -129,6 +129,12 @@ export default {
           if (req.method !== 'POST') return json({ error: 'method' }, 405);
           const ok = await setSkin(env.DB, user.id, url.searchParams.get('skin') ?? '');
           return ok ? json({ ok }) : json({ error: 'locked' }, 403);
+        }
+        case '/api/nick': {
+          if (req.method !== 'POST') return json({ error: 'method' }, 405);
+          await ensureUser(env.DB, user);
+          const r = await setNick(env.DB, user.id, url.searchParams.get('nick') ?? '');
+          return r === 'ok' ? json({ ok: true }) : json({ error: r }, r === 'taken' ? 409 : 400);
         }
         case '/api/top': {
           // No Telegram ids leave the server: only names, counts and whether a row is you.

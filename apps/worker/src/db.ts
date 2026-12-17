@@ -1,4 +1,4 @@
-import { type Game, skinById } from '@battleship/shared';
+import { type Game, cleanNick, defaultNick, skinById } from '@battleship/shared';
 import type { TgUser } from './auth';
 import { displayName } from './auth';
 
@@ -25,6 +25,19 @@ export async function setSkin(db: D1Database, id: number, skin: string): Promise
     .bind(id, s.id, s.need)
     .run();
   return r.meta.changes > 0;
+}
+
+/** Sets the public nickname. 'bad' if not allowed, 'taken' if someone else has it. */
+export async function setNick(db: D1Database, id: number, raw: string): Promise<'ok' | 'bad' | 'taken'> {
+  const nick = cleanNick(raw);
+  if (!nick) return 'bad';
+  try {
+    const r = await db.prepare('UPDATE users SET nick = ?2 WHERE id = ?1').bind(id, nick).run();
+    return r.meta.changes > 0 ? 'ok' : 'bad';
+  } catch (e) {
+    if (String(e).includes('UNIQUE')) return 'taken';
+    throw e;
+  }
 }
 
 export async function getSkin(db: D1Database, id: number): Promise<string | undefined> {
@@ -161,6 +174,7 @@ export interface Stats {
   best_streak: number;
   referrals: number;
   skin: string | null;
+  nick: string | null;
 }
 
 export async function getStats(db: D1Database, id: number): Promise<Stats | null> {
@@ -169,10 +183,11 @@ export async function getStats(db: D1Database, id: number): Promise<Stats | null
 
 export async function topPlayers(db: D1Database, limit = 20) {
   const r = await db
-    .prepare('SELECT id, name, wins, games, best_streak FROM users WHERE games > 0 ORDER BY wins DESC, games ASC LIMIT ?1')
+    .prepare('SELECT id, nick, wins, games, best_streak FROM users WHERE games > 0 ORDER BY wins DESC, games ASC LIMIT ?1')
     .bind(limit)
-    .all<{ id: number; name: string; wins: number; games: number; best_streak: number }>();
-  return r.results;
+    .all<{ id: number; nick: string | null; wins: number; games: number; best_streak: number }>();
+  // Global list shows nicknames only, never Telegram names.
+  return r.results.map(({ nick, ...p }) => ({ ...p, name: nick ?? defaultNick(p.id) }));
 }
 
 export async function topInGroup(db: D1Database, chatId: number, limit = 10) {
@@ -211,6 +226,7 @@ export async function getProfile(db: D1Database, id: number): Promise<Profile> {
     db.prepare('SELECT COALESCE(SUM(CASE WHEN day = ?1 THEN battles END), 0) AS today, COALESCE(SUM(battles), 0) AS total FROM daily_stats').bind(today),
   ]);
   const stats = (me.results[0] as Stats | undefined) ?? null;
+  if (stats) stats.nick = stats.nick ?? defaultNick(id);
   let rank: number | null = null;
   if (stats && stats.games > 0) {
     const r = await db

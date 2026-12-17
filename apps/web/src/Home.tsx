@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { type Mode, newRoomId } from './game';
-import { SKINS, type Key, type Skin, nextSkin, skinOf } from '@battleship/shared';
+import { NICK_MAX, SKINS, type Key, type Skin, cleanNick, nextSkin, skinOf } from '@battleship/shared';
 import { getJson, haptic, invite, postJson } from './tg';
 import { LANGS, LANG_LABEL } from './game';
 import { T, lang, setLang } from './lang';
@@ -15,6 +15,7 @@ interface Stats {
   best_streak: number;
   referrals: number;
   skin: string | null;
+  nick: string | null;
 }
 
 interface Profile {
@@ -58,6 +59,65 @@ function StatsCard({ p }: { p: Profile }) {
           </div>
         ))}
       </div>
+    </section>
+  );
+}
+
+/** Public nickname shown on the global leaderboard instead of the Telegram name. */
+function NickCard({ nick, onSaved }: { nick: string; onSaved: (n: string) => void }) {
+  const [edit, setEdit] = useState(false);
+  const [val, setVal] = useState(nick);
+  const [err, setErr] = useState<Key | null>(null);
+  const [busy, setBusy] = useState(false);
+  const save = async () => {
+    const n = cleanNick(val);
+    if (!n) return setErr('nick_bad');
+    if (n === nick) return setEdit(false);
+    setBusy(true);
+    try {
+      await postJson('/api/nick', { nick: n });
+      onSaved(n);
+      setEdit(false);
+      setErr(null);
+      haptic.win();
+    } catch (e) {
+      setErr(String(e).includes('409') ? 'nick_taken' : 'nick_bad');
+    } finally {
+      setBusy(false);
+    }
+  };
+  if (!edit) {
+    return (
+      <section class="card nick-card">
+        <div class="row between">
+          <div class="nick-text">
+            <span class="tile-label">{T('nick_label')}</span>
+            <b class="one-line">{nick}</b>
+          </div>
+          <button class="btn small" onClick={() => (setVal(nick), setErr(null), setEdit(true))}>
+            ✏️ {T('nick_edit')}
+          </button>
+        </div>
+      </section>
+    );
+  }
+  return (
+    <section class="card nick-card">
+      <span class="tile-label">{T('nick_label')}</span>
+      <div class="row">
+        <input
+          class="nick-input"
+          value={val}
+          maxLength={NICK_MAX}
+          autoFocus
+          onInput={(e) => setVal((e.target as HTMLInputElement).value)}
+          onKeyDown={(e) => e.key === 'Enter' && save()}
+        />
+        <button class="btn small primary" disabled={busy} onClick={save}>
+          {T('nick_save')}
+        </button>
+      </div>
+      <p class={`muted lines-2 ${err ? 'nick-err' : ''}`}>{T(err ?? 'nick_hint')}</p>
     </section>
   );
 }
@@ -217,6 +277,9 @@ export function Home({ open, onTop, refId }: Props) {
         )}
       </header>
       <div class="stack">
+        {profile?.me?.nick && (
+          <NickCard nick={profile.me.nick} onSaved={(nick) => setProfile({ ...profile, me: { ...profile.me!, nick } })} />
+        )}
         {profile && <StatsCard p={profile} />}
         <button class="btn primary big wide" disabled={busy} onClick={quick}>
           {T('quick')}
