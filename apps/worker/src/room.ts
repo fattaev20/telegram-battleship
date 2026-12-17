@@ -321,10 +321,11 @@ export class Room extends DurableObject<Env> {
     if (shouldAutoStart(g)) start(g, now);
     advance(g, now);
     const prevPhase = this.meta.phase ?? 'lobby';
-    if (prevPhase === 'finished' && g.phase === 'lobby') {
-      // Rematch settled: results get recorded again next time.
+    if (prevPhase === 'finished' && g.phase !== 'finished') {
+      // Rematch settled: the next game gets recorded too. A duel rematch auto-starts in this same
+      // commit (finished → placing), so this must not wait for a 'lobby' phase.
       this.meta.recorded = false;
-      armLobby(g, now);
+      if (g.phase === 'lobby') armLobby(g, now);
     }
     const phaseChanged = prevPhase !== g.phase;
     if (phaseChanged) cardChanged = true;
