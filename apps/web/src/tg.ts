@@ -40,11 +40,11 @@ function devAuth(): string {
 export const initData = WebApp?.initData || devAuth();
 export const myId = String(WebApp?.initDataUnsafe.user?.id ?? initData.split(':')[1]);
 
-/** start_param formats: "<room>", "<room>_<inviterId>", "r_<inviterId>". */
-export function parseStart(): { room?: string; ref?: string } {
+/** start_param formats: "<room>", "<room>_<inviterId>", "r_<inviterId>", "daily_<inviterId>". */
+export function parseStart(): { room?: string; ref?: string; daily?: boolean } {
   const raw = WebApp?.initDataUnsafe.start_param ?? new URLSearchParams(location.search).get('startapp') ?? '';
-  const m = /^(?:([dft][A-Za-z0-9]{8})|r)(?:_(\d+))?$/.exec(raw);
-  return m ? { room: m[1], ref: m[2] } : {};
+  const m = /^(?:([dft][A-Za-z0-9]{8})|r|(daily))(?:_(\d+))?$/.exec(raw);
+  return m ? { room: m[1], daily: !!m[2], ref: m[3] } : {};
 }
 
 export function init(): void {
@@ -113,6 +113,27 @@ export async function invite(): Promise<void> {
   const url = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(T('invite_desc'))}`;
   if (WebApp) WebApp.openTelegramLink(url);
   else navigator.clipboard?.writeText(link);
+}
+
+/** Share today's Daily Battle result (built on the server from your real record). */
+export async function shareDaily(text: string): Promise<void> {
+  try {
+    if (WebApp?.shareMessage && WebApp.isVersionAtLeast?.('8.0')) {
+      const { id } = await getJson<{ id: string | null }>('/api/share', { daily: '1' });
+      if (id) {
+        WebApp.shareMessage(id);
+        return;
+      }
+    }
+  } catch {
+    /* fall through */
+  }
+  const bot = import.meta.env.VITE_BOT_USERNAME || 'ShipArenaBot';
+  const app = import.meta.env.VITE_APP_SHORT_NAME || '';
+  const link = `https://t.me/${bot}${app ? `/${app}` : ''}?startapp=daily_${myId}`;
+  const url = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(text)}`;
+  if (WebApp) WebApp.openTelegramLink(url);
+  else navigator.clipboard?.writeText(`${text}\n${link}`);
 }
 
 export async function postJson<T>(path: string, params: Record<string, string> = {}): Promise<T> {

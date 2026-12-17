@@ -1117,3 +1117,19 @@ b {
   font-weight: 600;
   color: #fff;
 }
+
+/* ---------- daily battle ---------- */
+.daily-tiles {
+  grid-template-columns: repeat(2, 1fr);
+}
+.daily-result {
+  gap: var(--s2);
+}
+.daily-grid {
+  margin: 0;
+  font-family: inherit;
+  font-size: var(--t-lg);
+  line-height: 1.25;
+  letter-spacing: 1px;
+  white-space: pre;
+}
