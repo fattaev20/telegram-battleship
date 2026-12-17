@@ -2,8 +2,9 @@ import { Bot, type Context, InlineKeyboard } from 'grammy';
 import type { InlineQueryResultArticle } from 'grammy/types';
 import { type Lang, LANGS, langOf, type Mode, modeName, newRoomId, t } from '@battleship/shared';
 import { refreshBoard } from './board';
-import { ensureUser, getProfile, topInGroup, topPlayers } from './db';
+import { getProfile, topInGroup, topPlayers } from './db';
 import { appLink, type Env, roomPayload } from './env';
+import { welcome } from './referral';
 import { esc } from './tg';
 
 const modeInfo = (L: Lang, mode: Mode) => ({ title: modeName(L, mode), blurb: t(L, `blurb_${mode}`) });
@@ -16,7 +17,7 @@ export function makeBot(env: Env): Bot {
     if (ctx.chat.type !== 'private' || !ctx.from) return;
     const L = langCtx(ctx);
     const ref = /^ref_(\d+)$/.exec(ctx.match ?? '')?.[1];
-    await ensureUser(env.DB, ctx.from, ref ? Number(ref) : undefined);
+    await welcome(env, ctx.from, ref ? Number(ref) : undefined);
     const p = await getProfile(env.DB, ctx.from.id);
     const me = p.me;
     const mine =

@@ -3,7 +3,8 @@ import { langOf, modeFromRoomId } from '@battleship/shared';
 import { displayName, verifyInitData } from './auth';
 import { bragArticle, challengeArticle, inviteArticle, makeBot, setupBot } from './bot';
 import { tg } from './tg';
-import { ensureUser, getLooks, getProfile, getStory, saveStory, setBadge, setNick, setSkin, topGroups, topPlayers } from './db';
+import { getLooks, getProfile, getStory, saveStory, setBadge, setNick, setSkin, topGroups, topPlayers } from './db';
+import { welcome } from './referral';
 import type { Env } from './env';
 
 export { Room } from './room';
@@ -62,7 +63,7 @@ export default {
           const room = url.searchParams.get('room') ?? '';
           if (!modeFromRoomId(room)) return json({ error: 'bad room' }, 400);
           const ref = Number(url.searchParams.get('ref')) || undefined;
-          ctx.waitUntil(ensureUser(env.DB, user, ref).catch((e) => console.error('ensureUser', e)));
+          ctx.waitUntil(welcome(env, user, ref).catch((e) => console.error('welcome', e)));
           const { skin, badge } = await getLooks(env.DB, user.id).catch(() => ({}) as { skin?: string; badge?: string });
           const headers = new Headers(req.headers);
           // Identity headers come only from the server, never from the client.
@@ -114,7 +115,7 @@ export default {
         case '/api/me': {
           // Opened from a friend's invite link (startapp=r_<id>): remember who brought them.
           const ref = Number(url.searchParams.get('ref')) || undefined;
-          if (ref) await ensureUser(env.DB, user, ref);
+          if (ref) await welcome(env, user, ref);
           return json(await getProfile(env.DB, user.id));
         }
         case '/api/story': {
@@ -133,7 +134,7 @@ export default {
         }
         case '/api/nick': {
           if (req.method !== 'POST') return json({ error: 'method' }, 405);
-          await ensureUser(env.DB, user);
+          await welcome(env, user);
           const r = await setNick(env.DB, user.id, url.searchParams.get('nick') ?? '');
           return r === 'ok' ? json({ ok: true }) : json({ error: r }, r === 'taken' ? 409 : 400);
         }

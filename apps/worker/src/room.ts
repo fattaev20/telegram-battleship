@@ -12,8 +12,6 @@ import {
   type Key,
   type Lang,
   langOf,
-  SKINS,
-  nextSkin,
   skinById,
   modeName,
   t,
@@ -36,7 +34,7 @@ import {
   start,
   viewFor,
 } from '@battleship/shared';
-import { type Credit, recordGame } from './db';
+import { recordGame } from './db';
 import { refreshBoard, setLive } from './board';
 import { appLink, type Env, roomPayload } from './env';
 import { esc, tg } from './tg';
@@ -348,7 +346,6 @@ export class Room extends DurableObject<Env> {
         g,
         this.meta.card && { chatId: this.meta.card.chatId, title: this.meta.card.title, public: !!this.meta.card.public },
       )
-        .then((credits) => this.thankInviters(credits))
         .catch((e) => console.error('record', e));
       this.ctx.waitUntil(this.recording);
       this.ctx.waitUntil(this.postResults());
@@ -358,31 +355,6 @@ export class Room extends DurableObject<Env> {
     this.broadcast();
     await this.schedule();
     if (cardChanged) this.ctx.waitUntil(this.updateCard());
-  }
-
-  /** Tells inviters their friend played, and when that unlocks a new ship design. */
-  private async thankInviters(credits: Credit[]): Promise<void> {
-    const g = this.game!;
-    for (const c of credits) {
-      const L = this.langFor(String(c.friend));
-      const friend = g.players.find((p) => p.id === String(c.friend))?.name ?? '';
-      const unlocked = SKINS.find((s) => s.need === c.referrals);
-      const next = nextSkin(c.referrals);
-      const text =
-        t(L, 'friend_played', { name: esc(friend), n: c.referrals }) +
-        '\n' +
-        (unlocked
-          ? t(L, 'reward_unlocked', { skin: t(L, `skin_${unlocked.id}` as Key) })
-          : next
-            ? t(L, 'next_reward', { n: next.need - c.referrals, skin: t(L, `skin_${next.id}` as Key) })
-            : '');
-      await tg(this.env.BOT_TOKEN, 'sendMessage', {
-        chat_id: c.inviter,
-        parse_mode: 'HTML',
-        text,
-        reply_markup: { inline_keyboard: [[{ text: t(L, 'btn_play'), url: appLink(this.env) }]] },
-      }).catch(() => {});
-    }
   }
 
   private async schedule(): Promise<void> {
