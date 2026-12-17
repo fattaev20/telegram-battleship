@@ -1,7 +1,7 @@
 import { webhookCallback } from 'grammy';
 import { langOf, modeFromRoomId } from '@battleship/shared';
 import { displayName, verifyInitData } from './auth';
-import { bragArticle, challengeArticle, inviteArticle, makeBot, setupBot } from './bot';
+import { bragArticle, challengeArticle, inviteArticle, makeBot, setupBot, syncProfileTexts } from './bot';
 import { tg } from './tg';
 import { getLooks, getProfile, getStory, saveStory, setBadge, setNick, setSkin, topGroups, topPlayers } from './db';
 import { welcome } from './referral';
@@ -27,6 +27,7 @@ export default {
 
     if (path.startsWith('/tg/')) {
       if (!safeEqual(path, `/tg/${env.WEBHOOK_SECRET}`)) return new Response('forbidden', { status: 403 });
+      ctx.waitUntil(syncProfileTexts(env).catch((e) => console.error('profile texts', e)));
       return webhookCallback(makeBot(env), 'cloudflare-mod', { secretToken: env.WEBHOOK_SECRET })(req);
     }
 

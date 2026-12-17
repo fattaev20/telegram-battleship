@@ -199,7 +199,8 @@ const en = {
   cmd_top: 'Leaderboard',
   cmd_board: 'Post the live group scoreboard',
   cmd_help: 'How to play',
-  short_desc: 'Multiplayer Battleship: duels, Battle Royale and team duels with friends.',
+  short_desc: "⚓ Multiplayer Sea Battle for 2–6 players. Challenge friends, sink fleets and rule the seas!",
+  bot_desc: "⚓ Think you can outsmart your friends?\n\nPlay Sea Battle right in Telegram with up to 6 players!\n\n⚔ Duel — settle it 1v1\n🤝 Team Battle — win together\n🔥 Battle Royale — every captain for themselves\n\n🎁 Invite friends and unlock legendary fleets\n🏅 Collect exclusive badges\n🏆 Conquer the global leaderboard\n\nOne ocean. Six captains. One winner.\n\n👇 Tap Start and challenge your friends!",
 
   // room cards and messages
   card_joined: '{n}/{m} joined',
@@ -421,7 +422,8 @@ const ru: Record<Key, string> = {
   cmd_top: 'Рейтинг',
   cmd_board: 'Табло группы',
   cmd_help: 'Как играть',
-  short_desc: 'Мультиплеерный Морской бой: дуэли, Королевская битва и командные бои с друзьями.',
+  short_desc: "⚓ Морской бой для 2–6 игроков. Бросай вызов друзьям, топи корабли и покоряй моря!",
+  bot_desc: "⚓ Думаешь, сможешь перехитрить друзей?\n\nИграй в Морской бой прямо в Telegram компанией до 6 человек!\n\n⚔ Дуэль — выясните, кто сильнее\n🤝 Командный бой — побеждайте вместе\n🔥 Королевская битва — каждый сам за себя\n\n🎁 Зови друзей и открывай легендарные флоты\n🏅 Собирай уникальные значки\n🏆 Покори мировой рейтинг\n\nОдно море. Шесть капитанов. Один победитель.\n\n👇 Жми «Старт» и бросай вызов друзьям!",
 
   card_joined: 'вошли {n}/{m}',
   card_join: 'войти',
@@ -640,7 +642,8 @@ const uz: Record<Key, string> = {
   cmd_top: 'Reyting',
   cmd_board: 'Guruh tablosi',
   cmd_help: 'Qanday o‘ynaladi',
-  short_desc: 'Ko‘p o‘yinchili Dengiz jangi: duellar, Qirollik jangi va do‘stlar bilan jamoaviy janglar.',
+  short_desc: "⚓ 2–6 kishilik Dengiz jangi. Do‘stlaringni jangga chorla, kemalarni cho‘ktir va dengizlar hukmdori bo‘l!",
+  bot_desc: "⚓ Do‘stlaringni yenga olasanmi?\n\nTelegramning o‘zida 6 kishigacha Dengiz jangi o‘yna!\n\n⚔ Duel — kim kuchli ekanini ko‘rsat\n🤝 Jamoaviy jang — birgalikda g‘alaba qozon\n🔥 Qirollik jangi — har kim o‘zi uchun\n\n🎁 Do‘stlaringni taklif qil va afsonaviy flotlarni och\n🏅 Noyob nishonlarni to‘pla\n🏆 Jahon reytingida birinchi bo‘l\n\nBitta dengiz. Olti kapitan. Bitta g‘olib.\n\n👇 Start tugmasini bos va do‘stlaringni jangga chorla!",
 
   card_joined: '{n}/{m} qo‘shildi',
   card_join: 'kirish',

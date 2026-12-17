@@ -169,8 +169,8 @@ export async function setupBot(env: Env, origin: string): Promise<unknown> {
       (['battle', 'duel', 'teams', 'top', 'board', 'help'] as const).map((c) => ({ command: c, description: t(L, `cmd_${c}`) })),
       language_code ? { language_code } : {},
     );
-    await bot.api.setMyShortDescription(t(L, 'short_desc'), language_code ? { language_code } : {});
   }
+  await syncProfileTexts(env, true);
   // "Play" button next to the message box in private chat.
   await bot.api.setChatMenuButton({ menu_button: { type: 'web_app', text: 'Play', web_app: { url: origin } } });
   return bot.api.getWebhookInfo();
@@ -235,4 +235,32 @@ export function inviteArticle(env: Env, from: From, L: Lang = langOf(from.langua
     input_message_content: { message_text: t(L, 'invite_text', { name: esc(from.first_name) }), parse_mode: 'HTML' },
     reply_markup: new InlineKeyboard().url(t(L, 'btn_play'), appLink(env, `r_${from.id}`)),
   };
+}
+
+/** Bump when the bot's description texts change; the next webhook call pushes them to Telegram. */
+const PROFILE_TEXTS_VERSION = '2026-12-17';
+let profileTextsChecked = false;
+
+/**
+ * Sets the bot's description ("What can this bot do?") and short description ("About") in every language.
+ * English is also the default for other languages. Runs once per text version, tracked in D1.
+ */
+export async function syncProfileTexts(env: Env, force = false): Promise<void> {
+  if (profileTextsChecked && !force) return;
+  profileTextsChecked = true;
+  const key = 'profile_texts';
+  if (!force) {
+    const row = await env.DB.prepare('SELECT v FROM settings WHERE k = ?1').bind(key).first<{ v: string }>();
+    if (row?.v === PROFILE_TEXTS_VERSION) return;
+  }
+  const api = new Bot(env.BOT_TOKEN).api;
+  const targets: Array<[Lang, Lang | undefined]> = [['en', undefined], ...LANGS.map((L) => [L, L] as [Lang, Lang])];
+  for (const [L, language_code] of targets) {
+    const opts = language_code ? { language_code } : {};
+    await api.setMyDescription(t(L, 'bot_desc'), opts);
+    await api.setMyShortDescription(t(L, 'short_desc'), opts);
+  }
+  await env.DB.prepare('INSERT INTO settings (k, v) VALUES (?1, ?2) ON CONFLICT(k) DO UPDATE SET v = excluded.v')
+    .bind(key, PROFILE_TEXTS_VERSION)
+    .run();
 }
