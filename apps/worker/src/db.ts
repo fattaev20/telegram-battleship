@@ -202,12 +202,12 @@ export async function topInGroup(db: D1Database, chatId: number, limit = 10) {
 }
 
 export async function topGroups(db: D1Database, limit = 20) {
-  // Private groups stay anonymous on the global list.
+  // Only public groups are listed; private groups don't appear at all.
   const r = await db
-    .prepare('SELECT title, games, public FROM groups ORDER BY games DESC LIMIT ?1')
+    .prepare('SELECT title, games FROM groups WHERE public = 1 ORDER BY games DESC LIMIT ?1')
     .bind(limit)
-    .all<{ title: string | null; games: number; public: number }>();
-  return r.results.map((g) => ({ title: g.public ? (g.title ?? '') : null, games: g.games }));
+    .all<{ title: string | null; games: number }>();
+  return r.results.map((g) => ({ title: g.title ?? '', games: g.games }));
 }
 
 export interface Profile {
