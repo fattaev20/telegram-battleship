@@ -10,8 +10,23 @@ import { esc } from './tg';
 const modeInfo = (L: Lang, mode: Mode) => ({ title: modeName(L, mode), blurb: t(L, `blurb_${mode}`) });
 const langCtx = (ctx: Context): Lang => langOf(ctx.from?.language_code);
 
+/** Users already saved by this isolate, so busy chats don't write on every update. */
+const seen = new Set<number>();
+
 export function makeBot(env: Env): Bot {
   const bot = new Bot(env.BOT_TOKEN);
+
+  // Anyone who talks to the bot in any way (start, group command, inline, button) counts as a player.
+  bot.use(async (ctx, next) => {
+    const u = ctx.from;
+    // /start is left to its handler, which also credits the friend whose link was used.
+    const isStart = ctx.message?.text?.startsWith('/start') ?? false;
+    if (u && !u.is_bot && !isStart && !seen.has(u.id)) {
+      seen.add(u.id);
+      await welcome(env, u).catch((e) => console.error('welcome', e));
+    }
+    await next();
+  });
 
   bot.command('start', async (ctx) => {
     if (ctx.chat.type !== 'private' || !ctx.from) return;
