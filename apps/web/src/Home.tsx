@@ -4,6 +4,7 @@ import { NICK_MAX, SKINS, type Key, type Skin, cleanNick, nextSkin, skinOf } fro
 import { getJson, haptic, invite, postJson } from './tg';
 import { LANGS, LANG_LABEL } from './game';
 import { T, lang, setLang } from './lang';
+import { Badge } from './Badge';
 import { isMuted, setMuted, sfx } from './sound';
 
 interface Stats {
@@ -16,6 +17,7 @@ interface Stats {
   referrals: number;
   skin: string | null;
   nick: string | null;
+  badge: string | null;
 }
 
 interface Profile {
@@ -64,7 +66,35 @@ function StatsCard({ p }: { p: Profile }) {
 }
 
 /** Public nickname shown on the global leaderboard instead of the Telegram name. */
-function NickCard({ nick, onSaved }: { nick: string; onSaved: (n: string) => void }) {
+/** Badges come with ship designs: unlock the ship, get its badge. Tap the worn one to take it off. */
+function BadgePicker({ me, onPick }: { me: Stats; onPick: (b: string | null) => void }) {
+  return (
+    <div class="badge-pick">
+      <span class="tile-label">{T('badge_label')}</span>
+      <div class="badge-row">
+        {SKINS.map((s) => {
+          const locked = me.referrals < s.need;
+          const on = me.badge === s.id;
+          return (
+            <button
+              key={s.id}
+              class={`badge-opt ${on ? 'on' : ''} ${locked ? 'locked' : ''}`}
+              disabled={locked}
+              aria-pressed={on}
+              title={T(`skin_${s.id}` as Key)}
+              onClick={() => (haptic.tap(), onPick(on ? null : s.id))}
+            >
+              <img src={`/badges/${s.id}.webp`} alt={T(`skin_${s.id}` as Key)} />
+              {locked && <span class="badge-lock">🔒 {s.need}</span>}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function NickCard({ me, nick, onSaved, onBadge }: { me: Stats; nick: string; onSaved: (n: string) => void; onBadge: (b: string | null) => void }) {
   const [edit, setEdit] = useState(false);
   const [val, setVal] = useState(nick);
   const [err, setErr] = useState<Key | null>(null);
@@ -92,12 +122,16 @@ function NickCard({ nick, onSaved }: { nick: string; onSaved: (n: string) => voi
         <div class="row between">
           <div class="nick-text">
             <span class="tile-label">{T('nick_label')}</span>
-            <b class="one-line">{nick}</b>
+            <b class="one-line nick-name">
+              <Badge id={me.badge} />
+              {nick}
+            </b>
           </div>
           <button class="btn small" onClick={() => (setVal(nick), setErr(null), setEdit(true))}>
             ✏️ {T('nick_edit')}
           </button>
         </div>
+        <BadgePicker me={me} onPick={onBadge} />
       </section>
     );
   }
@@ -254,6 +288,12 @@ export function Home({ open, onTop, refId }: Props) {
     setProfile({ ...profile, me: { ...profile.me, skin } });
     postJson('/api/skin', { skin }).catch(() => setProfile(before));
   };
+  const pickBadge = (badge: string | null) => {
+    if (!profile?.me) return;
+    const before = profile;
+    setProfile({ ...profile, me: { ...profile.me, badge } });
+    postJson('/api/badge', { badge: badge ?? '' }).catch(() => setProfile(before));
+  };
   const create = (mode: Mode) => open(newRoomId(mode));
   const quick = async () => {
     setBusy(true);
@@ -278,7 +318,12 @@ export function Home({ open, onTop, refId }: Props) {
       </header>
       <div class="stack">
         {profile?.me?.nick && (
-          <NickCard nick={profile.me.nick} onSaved={(nick) => setProfile({ ...profile, me: { ...profile.me!, nick } })} />
+          <NickCard
+            me={profile.me}
+            nick={profile.me.nick}
+            onSaved={(nick) => setProfile({ ...profile, me: { ...profile.me!, nick } })}
+            onBadge={pickBadge}
+          />
         )}
         {profile && <StatsCard p={profile} />}
         <button class="btn primary big wide" disabled={busy} onClick={quick}>
@@ -324,7 +369,7 @@ export function Home({ open, onTop, refId }: Props) {
 
 export function Top({ onBack }: { onBack: () => void }) {
   const [data, setData] = useState<{
-    players: Array<{ name: string; wins: number; games: number; me: boolean }>;
+    players: Array<{ name: string; badge?: string; wins: number; games: number; me: boolean }>;
     groups: Array<{ title: string | null; games: number }>;
   } | null>(null);
   const [tab, setTab] = useState<'players' | 'groups'>('players');
@@ -335,8 +380,8 @@ export function Top({ onBack }: { onBack: () => void }) {
   const rows =
     data &&
     (tab === 'players'
-      ? data.players.map((r, i) => ({ key: `p${i}`, name: r.name, value: r.wins, me: r.me }))
-      : data.groups.map((r, i) => ({ key: `g${i}`, name: r.title ?? T('private_group'), value: r.games, me: false })));
+      ? data.players.map((r, i) => ({ key: `p${i}`, name: r.name, badge: r.badge, value: r.wins, me: r.me }))
+      : data.groups.map((r, i) => ({ key: `g${i}`, name: r.title ?? T('private_group'), badge: undefined, value: r.games, me: false })));
   return (
     <div class="screen">
       <header class="bar">
@@ -369,7 +414,10 @@ export function Top({ onBack }: { onBack: () => void }) {
               {rows.map((r, i) => (
                 <div key={r.key} class={`lb-row ${i < 3 ? 'podium' : ''} ${r.me ? 'me' : ''}`}>
                   <span class="lb-rank">{medals[i] ?? i + 1}</span>
-                  <span class="lb-name">{r.name}</span>
+                  <span class="lb-name">
+                    <Badge id={r.badge} />
+                    {r.name}
+                  </span>
                   <span class="lb-value">{r.value}</span>
                 </div>
               ))}

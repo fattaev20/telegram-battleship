@@ -40,11 +40,35 @@ export async function setNick(db: D1Database, id: number, raw: string): Promise<
   }
 }
 
-export async function getSkin(db: D1Database, id: number): Promise<string | undefined> {
-  const r = await db.prepare('SELECT skin, referrals FROM users WHERE id = ?1').bind(id).first<{ skin: string | null; referrals: number }>();
-  // Re-check the unlock: thresholds can rise after a design was picked.
-  const s = skinById(r?.skin);
-  return s && (r?.referrals ?? 0) >= s.need ? s.id : undefined;
+/** Puts a badge on (a design id), or takes it off with ''. False if unknown or still locked. */
+export async function setBadge(db: D1Database, id: number, badge: string): Promise<boolean> {
+  if (!badge) {
+    await db.prepare('UPDATE users SET badge = NULL WHERE id = ?1').bind(id).run();
+    return true;
+  }
+  const s = skinById(badge);
+  if (!s) return false;
+  const r = await db
+    .prepare('UPDATE users SET badge = ?2 WHERE id = ?1 AND referrals >= ?3')
+    .bind(id, s.id, s.need)
+    .run();
+  return r.meta.changes > 0;
+}
+
+/** A design or badge id, if it is still unlocked (thresholds can rise after it was picked). */
+const unlocked = (id: string | null | undefined, referrals: number) => {
+  const s = skinById(id);
+  return s && referrals >= s.need ? s.id : undefined;
+};
+
+/** Design and badge a player brings into a room. */
+export async function getLooks(db: D1Database, id: number): Promise<{ skin?: string; badge?: string }> {
+  const r = await db
+    .prepare('SELECT skin, badge, referrals FROM users WHERE id = ?1')
+    .bind(id)
+    .first<{ skin: string | null; badge: string | null; referrals: number }>();
+  if (!r) return {};
+  return { skin: unlocked(r.skin, r.referrals), badge: unlocked(r.badge, r.referrals) };
 }
 
 /** An inviter whose friend just finished their first real game. */
@@ -175,6 +199,7 @@ export interface Stats {
   referrals: number;
   skin: string | null;
   nick: string | null;
+  badge: string | null;
 }
 
 export async function getStats(db: D1Database, id: number): Promise<Stats | null> {
@@ -183,11 +208,11 @@ export async function getStats(db: D1Database, id: number): Promise<Stats | null
 
 export async function topPlayers(db: D1Database, limit = 20) {
   const r = await db
-    .prepare('SELECT id, nick, wins, games, best_streak FROM users WHERE games > 0 ORDER BY wins DESC, games ASC LIMIT ?1')
+    .prepare('SELECT id, nick, badge, referrals, wins, games, best_streak FROM users WHERE games > 0 ORDER BY wins DESC, games ASC LIMIT ?1')
     .bind(limit)
-    .all<{ id: number; nick: string | null; wins: number; games: number; best_streak: number }>();
+    .all<{ id: number; nick: string | null; badge: string | null; referrals: number; wins: number; games: number; best_streak: number }>();
   // Global list shows nicknames only, never Telegram names.
-  return r.results.map(({ nick, ...p }) => ({ ...p, name: nick ?? defaultNick(p.id) }));
+  return r.results.map(({ nick, badge, referrals, ...p }) => ({ ...p, name: nick ?? defaultNick(p.id), badge: unlocked(badge, referrals) }));
 }
 
 export async function topInGroup(db: D1Database, chatId: number, limit = 10) {

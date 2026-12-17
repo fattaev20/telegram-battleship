@@ -193,7 +193,10 @@ export class Room extends DurableObject<Env> {
     }
     const err = addPlayer(g, id, name);
     const p = g.players.find((x) => x.id === id);
-    if (p) p.skin = skinById(req.headers.get('x-user-skin'))?.id;
+    if (p) {
+      p.skin = skinById(req.headers.get('x-user-skin'))?.id;
+      p.badge = skinById(req.headers.get('x-user-badge'))?.id;
+    }
     if (err) this.send(server, { t: 'error', msg: t(lang, 'you_watch', { err: tErr(lang, err) }) });
     await this.commit(true);
     return new Response(null, { status: 101, webSocket: client });

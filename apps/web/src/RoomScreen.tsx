@@ -16,6 +16,7 @@ import { type Key, skinOf } from '@battleship/shared';
 import { useNow, useRoom } from './net';
 import { askWriteAccess, haptic, share } from './tg';
 import { T, TE, lang } from './lang';
+import { Badge } from './Badge';
 import { canStory, shareInstagram, shareStory } from './story';
 import { sfx } from './sound';
 
@@ -128,6 +129,7 @@ function Roster({ game, me, send }: { game: GameView; me?: PlayerView; send: Sen
       <span class="who">
         <ShipThumb skin={p.fx} />
         {p.ready ? '✅ ' : '⏳ '}
+        <Badge id={p.badge} />
         {p.name}
         {p.id === game.host && <span class="tag">{T('host')}</span>}
       </span>
@@ -455,7 +457,14 @@ function TurnBattle({ game, me, send }: { game: GameView; me?: PlayerView; send:
             <ShipThumb skin={enemy.skin} big />
             <div class="enemy-text">
               <span class={`card-title one-line ${game.mode === 'teams' ? TEAM[enemy.team].cls : ''}`}>
-                {game.mode === 'teams' ? T('team_name', { team: TEAM[enemy.team].name }) : enemy.name}
+                {game.mode === 'teams' ? (
+                  T('team_name', { team: TEAM[enemy.team].name })
+                ) : (
+                  <>
+                    <Badge id={enemy.badge} />
+                    {enemy.name}
+                  </>
+                )}
               </span>
               <DesignTag skin={enemy.skin} />
             </div>
@@ -497,6 +506,7 @@ function TeamOrder({ game }: { game: GameView }) {
       {game.players.map((p) => (
         <span key={p.id} class={`chip ${TEAM[p.team].cls} ${p.id === game.turn ? 'me' : ''}`}>
           {p.id === game.turn ? '🎯 ' : ''}
+          <Badge id={p.badge} />
           {p.name}
         </span>
       ))}
@@ -546,7 +556,10 @@ function RoyaleBattle({ game, me, send }: { game: GameView; me?: PlayerView; sen
             >
               <div class="zone-head">
                 <ShipThumb skin={p.skin} />
-                <b>{mine ? T('you') : p.name}</b>
+                <b class="name-badge">
+                  <Badge id={p.badge} />
+                  {mine ? T('you') : p.name}
+                </b>
                 <span class="muted">{p.alive ? `🚢 ${p.afloat}` : '💀'}</span>
               </div>
               <Board
@@ -650,6 +663,7 @@ function Results({
               <span class="who">
                 {medals[i] ?? `${i + 1}.`} <ShipThumb skin={p.fx} />
                 {game.mode === 'teams' && <span class={TEAM[p.team].cls}>● </span>}
+                <Badge id={p.badge} />
                 {p.name}
               </span>
               <span class="muted">

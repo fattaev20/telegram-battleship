@@ -63,6 +63,8 @@ export interface Player {
   outAt?: number;
   /** Ship design id (see skins.ts). */
   skin?: string;
+  /** Badge next to the name: a design id the player unlocked. */
+  badge?: string;
 }
 
 export interface Shot {
@@ -257,7 +259,7 @@ export function addBot(g: Game, rng: Rng = Math.random): string | null {
   const err = addPlayer(g, `bot-${n + 1}`, `🤖 ${BOT_NAMES[n % BOT_NAMES.length]}`, true);
   // Bots sail unlockable designs so players see what they can get.
   const bot = err ? undefined : getPlayer(g, `bot-${n + 1}`);
-  if (bot) bot.skin = SKINS[1 + ((n + Math.floor(rng() * 5)) % (SKINS.length - 1))].id;
+  if (bot) bot.skin = bot.badge = SKINS[1 + ((n + Math.floor(rng() * 5)) % (SKINS.length - 1))].id;
   return err;
 }
 

@@ -1079,3 +1079,43 @@ b {
 .nick-input:focus { outline: none; border-color: var(--accent); }
 .nick-err { color: #ff5a5a; }
 .nick-card p { margin: 0; }
+
+/* Ship badges */
+.badge {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  border-radius: 4px;
+  vertical-align: -4px;
+  margin-right: var(--s1);
+}
+.nick-name, .name-badge { display: inline-flex; align-items: center; min-width: 0; }
+.nick-name .badge { width: 24px; height: 24px; }
+.badge-pick { display: flex; flex-direction: column; gap: var(--s2); }
+.badge-row { display: grid; grid-template-columns: repeat(6, 1fr); gap: var(--s2); }
+.badge-opt {
+  position: relative;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: var(--r2);
+  background: none;
+  aspect-ratio: 1;
+  cursor: pointer;
+  overflow: hidden;
+}
+.badge-opt img { width: 100%; height: 100%; display: block; }
+.badge-opt.on { border-color: var(--accent); }
+.badge-opt.locked img { filter: grayscale(1) brightness(0.45); }
+.badge-opt.locked { cursor: default; }
+.badge-lock {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 600;
+  color: #fff;
+}
+.who .badge { margin-right: 0; }
+.lb-name .badge { width: 24px; height: 24px; vertical-align: -6px; }

@@ -34,6 +34,8 @@ export interface PlayerView {
   skin?: string;
   /** This player's own design (its hit effect plays when they hit). */
   fx?: string;
+  /** Badge shown next to the name. */
+  badge?: string;
 }
 
 export interface GameView {
@@ -83,6 +85,7 @@ export function viewFor(g: Game, viewerId: string, now = Date.now()): GameView {
         marks: p.marks,
         skin: fleetHolder(g, p).skin,
         fx: p.skin,
+        badge: p.badge,
       };
     }),
   };

@@ -3,7 +3,7 @@ import { langOf, modeFromRoomId } from '@battleship/shared';
 import { displayName, verifyInitData } from './auth';
 import { bragArticle, challengeArticle, inviteArticle, makeBot, setupBot } from './bot';
 import { tg } from './tg';
-import { ensureUser, getProfile, getSkin, getStory, saveStory, setNick, setSkin, topGroups, topPlayers } from './db';
+import { ensureUser, getLooks, getProfile, getStory, saveStory, setBadge, setNick, setSkin, topGroups, topPlayers } from './db';
 import type { Env } from './env';
 
 export { Room } from './room';
@@ -63,11 +63,12 @@ export default {
           if (!modeFromRoomId(room)) return json({ error: 'bad room' }, 400);
           const ref = Number(url.searchParams.get('ref')) || undefined;
           ctx.waitUntil(ensureUser(env.DB, user, ref).catch((e) => console.error('ensureUser', e)));
-          const skin = await getSkin(env.DB, user.id).catch(() => undefined);
+          const { skin, badge } = await getLooks(env.DB, user.id).catch(() => ({}) as { skin?: string; badge?: string });
           const headers = new Headers(req.headers);
           // Identity headers come only from the server, never from the client.
           for (const h of [...headers.keys()]) if (h.startsWith('x-user-')) headers.delete(h);
           if (skin) headers.set('x-user-skin', skin);
+          if (badge) headers.set('x-user-badge', badge);
           headers.set('x-user-id', String(user.id));
           headers.set('x-user-name', displayName(user));
           headers.set('x-user-lang', url.searchParams.get('lang') || user.language_code || '');
@@ -136,11 +137,16 @@ export default {
           const r = await setNick(env.DB, user.id, url.searchParams.get('nick') ?? '');
           return r === 'ok' ? json({ ok: true }) : json({ error: r }, r === 'taken' ? 409 : 400);
         }
+        case '/api/badge': {
+          if (req.method !== 'POST') return json({ error: 'method' }, 405);
+          const ok = await setBadge(env.DB, user.id, url.searchParams.get('badge') ?? '');
+          return ok ? json({ ok }) : json({ error: 'locked' }, 403);
+        }
         case '/api/top': {
           // No Telegram ids leave the server: only names, counts and whether a row is you.
           const [players, groups] = await Promise.all([topPlayers(env.DB), topGroups(env.DB)]);
           return json({
-            players: players.map((p) => ({ name: p.name, wins: p.wins, games: p.games, me: p.id === user.id })),
+            players: players.map((p) => ({ name: p.name, badge: p.badge, wins: p.wins, games: p.games, me: p.id === user.id })),
             groups,
           });
         }
