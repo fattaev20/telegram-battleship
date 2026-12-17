@@ -1,10 +1,11 @@
 import { webhookCallback } from 'grammy';
 import { langOf, modeFromRoomId } from '@battleship/shared';
 import { displayName, verifyInitData } from './auth';
-import { bragArticle, challengeArticle, inviteArticle, makeBot, setupBot, syncProfileTexts } from './bot';
+import { bragArticle, challengeArticle, dailyArticle, inviteArticle, makeBot, setupBot, syncProfileTexts } from './bot';
 import { tg } from './tg';
 import { getLooks, getProfile, getStory, saveStory, setBadge, setNick, setSkin, topGroups, topPlayers } from './db';
 import { welcome } from './referral';
+import { fireDaily, getDaily } from './daily';
 import type { Env } from './env';
 
 export { Room } from './room';
@@ -83,7 +84,7 @@ export default {
         case '/api/share': {
           // Prepared message for WebApp.shareMessage(): the Mini App stays open while the user picks a chat.
           const room = url.searchParams.get('room') ?? '';
-          if (!modeFromRoomId(room) && !url.searchParams.get('invite')) return json({ error: 'bad room' }, 400);
+          if (!modeFromRoomId(room) && !url.searchParams.get('invite') && !url.searchParams.get('daily')) return json({ error: 'bad room' }, 400);
           // Clamp the bragging numbers to something a real game can produce.
           const brag = url.searchParams
             .get('brag')
@@ -91,6 +92,19 @@ export default {
             .map((n) => Math.max(0, Math.min(1000, Math.floor(Number(n)) || 0)));
           if (brag) brag[1] = Math.min(brag[1], brag[0]);
           const L = langOf(url.searchParams.get('lang') || user.language_code);
+          if (url.searchParams.get('daily')) {
+            // Built from the server's record, so nobody can share a score they didn't get.
+            const d = await getDaily(env, user.id);
+            if (!d.done) return json({ error: 'not done' }, 400);
+            const prepared = (await tg(env.BOT_TOKEN, 'savePreparedInlineMessage', {
+              user_id: user.id,
+              result: dailyArticle(env, user, d.n, d.shots, d.seq, L),
+              allow_user_chats: true,
+              allow_group_chats: true,
+              allow_channel_chats: true,
+            })) as { id: string } | undefined;
+            return json({ id: prepared?.id ?? null });
+          }
           if (url.searchParams.get('invite')) {
             const prepared = (await tg(env.BOT_TOKEN, 'savePreparedInlineMessage', {
               user_id: user.id,
@@ -144,6 +158,16 @@ export default {
           if (req.method !== 'POST') return json({ error: 'method' }, 405);
           const ok = await setBadge(env.DB, user.id, url.searchParams.get('badge') ?? '');
           return ok ? json({ ok }) : json({ error: 'locked' }, 403);
+        }
+        case '/api/daily': {
+          const ref = Number(url.searchParams.get('ref')) || undefined;
+          await welcome(env, user, ref);
+          return json(await getDaily(env, user.id));
+        }
+        case '/api/daily/shot': {
+          if (req.method !== 'POST') return json({ error: 'method' }, 405);
+          const d = await fireDaily(env, user.id, Number(url.searchParams.get('x')), Number(url.searchParams.get('y')));
+          return d ? json(d) : json(await getDaily(env, user.id), 409);
         }
         case '/api/top': {
           // No Telegram ids leave the server: only names, counts and whether a row is you.

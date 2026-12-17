@@ -260,6 +260,7 @@ interface Props {
   refId?: string;
   open: (room: string, opts?: { quick?: boolean; practice?: boolean }) => void;
   onTop: () => void;
+  onDaily: () => void;
 }
 
 /** Big list row: emoji icon, title and subtitle, chevron. The label's leading emoji becomes the icon. */
@@ -277,12 +278,14 @@ function Option({ label, sub, onClick }: { label: string; sub: string; onClick: 
   );
 }
 
-export function Home({ open, onTop, refId }: Props) {
+export function Home({ open, onTop, onDaily, refId }: Props) {
   const [soundOn, setSoundOn] = useState(!isMuted());
   const [profile, setProfile] = useState<Profile | null>(null);
   const [busy, setBusy] = useState(false);
+  const [daily, setDaily] = useState<{ shots: number; done: boolean } | null>(null);
   useEffect(() => {
     getJson<Profile>('/api/me', refId ? { ref: refId } : {}).then(setProfile, () => {});
+    getJson<{ shots: number; done: boolean }>('/api/daily').then(setDaily, () => {});
   }, []);
   const use = (skin: string) => {
     if (!profile?.me) return;
@@ -331,6 +334,13 @@ export function Home({ open, onTop, refId }: Props) {
         <button class="btn primary big wide" disabled={busy} onClick={quick}>
           {T('quick')}
         </button>
+        <Option
+          label={T('daily_title')}
+          sub={
+            daily?.done ? T('daily_played', { s: daily.shots }) : daily?.shots ? T('daily_going', { s: daily.shots }) : T('daily_sub')
+          }
+          onClick={onDaily}
+        />
         <div class="section-label">{T('play_with_friends')}</div>
         <Option label={T('duel_friend')} sub={T('duel_sub')} onClick={() => create('duel')} />
         <Option label={T('mode_ffa')} sub={T('ffa_sub')} onClick={() => create('ffa')} />

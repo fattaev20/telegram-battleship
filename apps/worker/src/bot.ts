@@ -1,6 +1,6 @@
 import { Bot, type Context, InlineKeyboard } from 'grammy';
 import type { InlineQueryResultArticle } from 'grammy/types';
-import { type Lang, LANGS, langOf, type Mode, modeName, newRoomId, t } from '@battleship/shared';
+import { dailyGrid, type Lang, LANGS, langOf, type Mode, modeName, newRoomId, t } from '@battleship/shared';
 import { refreshBoard } from './board';
 import { getProfile, topInGroup, topPlayers } from './db';
 import { appLink, type Env, roomPayload } from './env';
@@ -234,6 +234,19 @@ export function bragArticle(
     description: head,
     input_message_content: { message_text: `${head}\n${t(L, 'brag_tail')}`, parse_mode: 'HTML' },
     reply_markup: new InlineKeyboard().url(t(L, 'btn_challenge_me'), appLink(env, roomPayload(roomId, from.id))),
+  };
+}
+
+/** Daily Battle result: shot order as emoji (no positions) and a button to play today's battle. */
+export function dailyArticle(env: Env, from: From, n: number, shots: number, seq: string, L: Lang = langOf(from.language_code)): InlineQueryResultArticle {
+  const head = t(L, 'daily_share_head', { n, s: shots });
+  return {
+    type: 'article',
+    id: `daily-${n}-${from.id}`,
+    title: t(L, 'daily_share_title'),
+    description: head.replace('\n', ' · '),
+    input_message_content: { message_text: `${head}\n\n${dailyGrid(seq)}\n\n${t(L, 'daily_share_tail')}` },
+    reply_markup: new InlineKeyboard().url(t(L, 'btn_daily'), appLink(env, `daily_${from.id}`)),
   };
 }
 
