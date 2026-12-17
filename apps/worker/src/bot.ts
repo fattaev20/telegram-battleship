@@ -193,13 +193,10 @@ export function challengeArticle(env: Env, roomId: string, from: From, L: Lang =
     title: m.title,
     description: m.blurb,
     input_message_content: {
-      message_text: `${t(L, 'challenge_text', { name: esc(from.first_name) })}\n${m.title} · ${m.blurb}`,
+      message_text: t(L, 'challenge_text', { name: esc(from.first_name) }),
       parse_mode: 'HTML',
     },
-    reply_markup: new InlineKeyboard().url(
-      modeOf(roomId) === 'duel' ? t(L, 'btn_accept') : t(L, 'btn_join'),
-      appLink(env, roomPayload(roomId, from.id)),
-    ),
+    reply_markup: new InlineKeyboard().url(t(L, 'btn_accept_ch'), appLink(env, roomPayload(roomId, from.id))),
   };
 }
 
@@ -233,7 +230,7 @@ export function inviteArticle(env: Env, from: From, L: Lang = langOf(from.langua
     title: t(L, 'invite_title'),
     description: t(L, 'invite_desc'),
     input_message_content: { message_text: t(L, 'invite_text', { name: esc(from.first_name) }), parse_mode: 'HTML' },
-    reply_markup: new InlineKeyboard().url(t(L, 'btn_play'), appLink(env, `r_${from.id}`)),
+    reply_markup: new InlineKeyboard().url(t(L, 'btn_accept_ch'), appLink(env, `r_${from.id}`)),
   };
 }
 
