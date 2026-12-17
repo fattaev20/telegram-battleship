@@ -259,6 +259,8 @@ const en = {
   tab_daily: "Daily",
   col_shots: "Shots",
   daily_lb_empty: "Nobody has sunk today's fleet yet. Be the first!",
+  dur_hm: "{h} h {m} min",
+  dur_m: "{m} min",
 };
 
 export type Key = keyof typeof en;
@@ -506,6 +508,8 @@ const ru: Record<Key, string> = {
   tab_daily: "Бой дня",
   col_shots: "Выстрелы",
   daily_lb_empty: "Сегодня флот ещё никто не потопил. Будь первым!",
+  dur_hm: "{h} ч {m} мин",
+  dur_m: "{m} мин",
 };
 
 const uz: Record<Key, string> = {
@@ -736,7 +740,7 @@ const uz: Record<Key, string> = {
   daily_left: "Qolgan kemalar",
   daily_done: "Flot {s} ta o‘qda cho‘ktirildi!",
   daily_rank: "Bugun {n} kishidan #{r}",
-  daily_next: "Keyingi jang {t} dan keyin",
+  daily_next: "Yangi jangacha {t} qoldi",
   daily_share: "💬 Chatga yuborish",
   daily_best: "Bugungi eng yaxshilar",
   daily_played: "✅ {s} ta o‘qda",
@@ -751,6 +755,8 @@ const uz: Record<Key, string> = {
   tab_daily: "Kun jangi",
   col_shots: "O‘qlar",
   daily_lb_empty: "Bugungi flotni hali hech kim cho‘ktirmadi. Birinchi bo‘l!",
+  dur_hm: "{h} soat {m} daqiqa",
+  dur_m: "{m} daqiqa",
 };
 
 const DICT: Record<Lang, Record<Key, string>> = { en, ru, uz };
