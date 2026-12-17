@@ -1125,11 +1125,6 @@ b {
 .daily-result {
   gap: var(--s2);
 }
-.daily-grid {
-  margin: 0;
-  font-family: inherit;
-  font-size: var(--t-lg);
-  line-height: 1.25;
-  letter-spacing: 1px;
-  white-space: pre;
+.wide-row {
+  align-self: stretch;
 }

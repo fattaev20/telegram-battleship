@@ -135,6 +135,122 @@ async function draw(game: GameView, me: PlayerView, won: boolean): Promise<HTMLC
   return c;
 }
 
+/** Daily Battle card: same backdrop, shots in the order fired (no positions, no spoilers) and the day's numbers. */
+export interface DailyCard {
+  n: number;
+  seq: string;
+  shots: number;
+  rank?: number;
+  skin?: string;
+}
+
+async function drawDaily(d: DailyCard): Promise<HTMLCanvasElement> {
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const g = c.getContext('2d')!;
+  const skin = skinOf(d.skin);
+  g.fillStyle = '#141311';
+  g.fillRect(0, 0, W, H);
+  try {
+    g.drawImage(await loadImg(`/story/${skin.id}.jpg`), 0, 0, W, H);
+  } catch {
+    /* image missing: plain backdrop */
+  }
+
+  g.textAlign = 'center';
+  g.fillStyle = MUTED;
+  g.font = sans(32, 600);
+  caps(g, 'Ship Arena', W / 2, 104, 8);
+  g.fillStyle = INK;
+  const title = T('daily_head', { n: d.n });
+  let px = 112;
+  do {
+    g.font = serif(px);
+    px -= 4;
+  } while (g.measureText(title.toLocaleUpperCase()).width + title.length * 4 > W - 120 && px > 48);
+  caps(g, title, W / 2, 216, 4);
+
+  // Shots in the order fired, 10 per row: dark = miss, orange = hit, red = sunk.
+  const size = 448;
+  const gap = 5;
+  const cell = (size - gap * 9) / 10;
+  const rows = Math.max(1, Math.ceil(d.seq.length / 10));
+  const x0 = 90;
+  const y0 = 1176 + (size - (rows * (cell + gap) - gap)) / 2;
+  [...d.seq].forEach((ch, i) => {
+    const px2 = x0 + (i % 10) * (cell + gap);
+    const py = y0 + Math.floor(i / 10) * (cell + gap);
+    g.fillStyle = ch === 's' ? '#8e2a20' : ch === 'h' ? '#b8522a' : '#2a2724';
+    g.beginPath();
+    g.roundRect(px2, py, cell, cell, cell * 0.16);
+    g.fill();
+    if (ch === 'm') {
+      g.fillStyle = '#8f8678';
+      g.beginPath();
+      g.arc(px2 + cell / 2, py + cell / 2, cell * 0.14, 0, Math.PI * 2);
+      g.fill();
+    } else {
+      g.fillStyle = '#f3ece2';
+      g.font = sans(cell * 0.55, 700);
+      g.textBaseline = 'middle';
+      g.fillText('✕', px2 + cell / 2, py + cell / 2 + 2);
+      g.textBaseline = 'alphabetic';
+    }
+  });
+  g.fillStyle = INK;
+  g.font = sans(28, 600);
+  caps(g, T('daily_story_map'), x0 + size / 2, 1176 + size + 48, 5);
+
+  const hits = [...d.seq].filter((ch) => ch !== 'm').length;
+  const acc = d.shots ? Math.round((100 * hits) / d.shots) : 0;
+  const stats: Array<[string, string]> = [
+    [`${d.shots}`, T('story_shots')],
+    [`${acc}%`, T('t_accuracy')],
+    [d.rank ? `#${d.rank}` : '–', T('daily_story_rank')],
+  ];
+  const sx = x0 + size + (W - x0 - size) / 2;
+  stats.forEach(([v, l], i) => {
+    const y = 1176 + 95 + i * 160;
+    g.fillStyle = INK;
+    g.font = serif(96);
+    g.fillText(v, sx, y);
+    g.fillStyle = MUTED;
+    g.font = sans(28, 600);
+    caps(g, l, sx, y + 48, 4);
+  });
+
+  g.strokeStyle = 'rgba(239,230,214,0.2)';
+  g.lineWidth = 2;
+  g.beginPath();
+  g.moveTo(140, H - 208);
+  g.lineTo(W - 140, H - 208);
+  g.stroke();
+  g.fillStyle = INK;
+  g.font = serif(46);
+  g.fillText(T('story_cta'), W / 2, H - 135);
+  g.fillStyle = MUTED;
+  g.font = sans(36);
+  g.fillText(`@${import.meta.env.VITE_BOT_USERNAME || 'ShipArenaBot'}`, W / 2, H - 75);
+  return c;
+}
+
+export const drawDailyStory = drawDaily;
+
+/** Daily Battle to Telegram Stories; the link opens today's battle and credits the sharer. */
+export async function shareDailyStory(d: DailyCard): Promise<void> {
+  const { url } = await upload(await drawDaily(d));
+  const bot = import.meta.env.VITE_BOT_USERNAME || 'ShipArenaBot';
+  const app = import.meta.env.VITE_APP_SHORT_NAME || '';
+  WebApp!.shareToStory!(url, {
+    text: T('daily_story_text', { s: d.shots }),
+    widget_link: { url: `https://t.me/${bot}${app ? `/${app}` : ''}?startapp=daily_${myId}`, name: T('story_link') },
+  });
+}
+
+/** Daily Battle card for Instagram (share sheet or saved to the phone). */
+export const shareDailyInstagram = async (d: DailyCard) => toPhone(await drawDaily(d));
+
 /** Draws, uploads and opens the story editor. Throws if anything fails. */
 export async function shareStory(game: GameView, me: PlayerView, won: boolean): Promise<void> {
   const canvas = await draw(game, me, won);
@@ -169,7 +285,10 @@ async function upload(canvas: HTMLCanvasElement): Promise<{ blob: Blob; url: str
  * Returns 'shared', 'saved' (user then posts it from Instagram) or 'none'.
  */
 export async function shareInstagram(game: GameView, me: PlayerView, won: boolean): Promise<'shared' | 'saved' | 'none'> {
-  const canvas = await draw(game, me, won);
+  return toPhone(await draw(game, me, won));
+}
+
+async function toPhone(canvas: HTMLCanvasElement): Promise<'shared' | 'saved' | 'none'> {
   const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/jpeg', 0.9));
   if (!blob) throw new Error('canvas');
   const file = new File([blob], 'ship-arena.jpg', { type: 'image/jpeg' });
