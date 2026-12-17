@@ -135,10 +135,11 @@ async function draw(game: GameView, me: PlayerView, won: boolean): Promise<HTMLC
   return c;
 }
 
-/** Daily Battle card: same backdrop, shots in the order fired (no positions, no spoilers) and the day's numbers. */
+/** Daily Battle card: same backdrop, the full board you shot at, and the day's numbers. */
 export interface DailyCard {
   n: number;
   seq: string;
+  marks: Record<string, 'miss' | 'hit' | 'sunk'>;
   shots: number;
   rank?: number;
   skin?: string;
@@ -171,36 +172,37 @@ async function drawDaily(d: DailyCard): Promise<HTMLCanvasElement> {
   } while (g.measureText(title.toLocaleUpperCase()).width + title.length * 4 > W - 120 && px > 48);
   caps(g, title, W / 2, 216, 4);
 
-  // Shots in the order fired, 10 per row: dark = miss, orange = hit, red = sunk.
+  // The full 10×10 board as you left it.
   const size = 448;
   const gap = 5;
   const cell = (size - gap * 9) / 10;
-  const rows = Math.max(1, Math.ceil(d.seq.length / 10));
   const x0 = 90;
-  const y0 = 1176 + (size - (rows * (cell + gap) - gap)) / 2;
-  [...d.seq].forEach((ch, i) => {
-    const px2 = x0 + (i % 10) * (cell + gap);
-    const py = y0 + Math.floor(i / 10) * (cell + gap);
-    g.fillStyle = ch === 's' ? '#8e2a20' : ch === 'h' ? '#b8522a' : '#2a2724';
-    g.beginPath();
-    g.roundRect(px2, py, cell, cell, cell * 0.16);
-    g.fill();
-    if (ch === 'm') {
-      g.fillStyle = '#8f8678';
+  const y0 = 1176;
+  for (let y = 0; y < 10; y++)
+    for (let x = 0; x < 10; x++) {
+      const m = d.marks[key(x, y)];
+      const px2 = x0 + x * (cell + gap);
+      const py = y0 + y * (cell + gap);
+      g.fillStyle = m === 'sunk' ? '#8e2a20' : m === 'hit' ? '#b8522a' : m === 'miss' ? '#2a2724' : '#47413b';
       g.beginPath();
-      g.arc(px2 + cell / 2, py + cell / 2, cell * 0.14, 0, Math.PI * 2);
+      g.roundRect(px2, py, cell, cell, cell * 0.16);
       g.fill();
-    } else {
-      g.fillStyle = '#f3ece2';
-      g.font = sans(cell * 0.55, 700);
-      g.textBaseline = 'middle';
-      g.fillText('✕', px2 + cell / 2, py + cell / 2 + 2);
-      g.textBaseline = 'alphabetic';
+      if (m === 'miss') {
+        g.fillStyle = '#8f8678';
+        g.beginPath();
+        g.arc(px2 + cell / 2, py + cell / 2, cell * 0.14, 0, Math.PI * 2);
+        g.fill();
+      } else if (m) {
+        g.fillStyle = '#f3ece2';
+        g.font = sans(cell * 0.55, 700);
+        g.textBaseline = 'middle';
+        g.fillText('✕', px2 + cell / 2, py + cell / 2 + 2);
+        g.textBaseline = 'alphabetic';
+      }
     }
-  });
   g.fillStyle = INK;
   g.font = sans(28, 600);
-  caps(g, T('daily_story_map'), x0 + size / 2, 1176 + size + 48, 5);
+  caps(g, T('story_map'), x0 + size / 2, y0 + size + 48, 5);
 
   const hits = [...d.seq].filter((ch) => ch !== 'm').length;
   const acc = d.shots ? Math.round((100 * hits) / d.shots) : 0;
