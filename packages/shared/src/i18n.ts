@@ -245,7 +245,7 @@ const en = {
   daily_done: "Fleet sunk in {s} shots!",
   daily_rank: "#{r} of {n} today",
   daily_next: "Next battle in {t}",
-  daily_share: "📤 Share result",
+  daily_share: "💬 Send to a chat",
   daily_best: "Today's best",
   daily_played: "✅ Done in {s} shots",
   daily_going: "{s} shots so far",
@@ -253,6 +253,12 @@ const en = {
   daily_share_tail: "Can you do it in fewer? 😏",
   daily_share_title: "Share your Daily Battle",
   btn_daily: "🎯 Play Daily Battle",
+  daily_story_rank: "place today",
+  daily_story_text: "Sank today's fleet in {s} shots ⚓ Can you do better?",
+  daily_story: "📸 Share to Story",
+  tab_daily: "Daily",
+  col_shots: "Shots",
+  daily_lb_empty: "Nobody has sunk today's fleet yet. Be the first!",
 };
 
 export type Key = keyof typeof en;
@@ -486,7 +492,7 @@ const ru: Record<Key, string> = {
   daily_done: "Флот потоплен за {s} выстрелов!",
   daily_rank: "#{r} из {n} сегодня",
   daily_next: "Следующий бой через {t}",
-  daily_share: "📤 Поделиться",
+  daily_share: "💬 Отправить в чат",
   daily_best: "Лучшие сегодня",
   daily_played: "✅ {s} выстрелов",
   daily_going: "Уже {s} выстрелов",
@@ -494,6 +500,12 @@ const ru: Record<Key, string> = {
   daily_share_tail: "Сможешь быстрее? 😏",
   daily_share_title: "Поделиться боем дня",
   btn_daily: "🎯 Играть в Бой дня",
+  daily_story_rank: "место сегодня",
+  daily_story_text: "Потопил флот дня за {s} выстрелов ⚓ Сможешь лучше?",
+  daily_story: "📸 В Историю",
+  tab_daily: "Бой дня",
+  col_shots: "Выстрелы",
+  daily_lb_empty: "Сегодня флот ещё никто не потопил. Будь первым!",
 };
 
 const uz: Record<Key, string> = {
@@ -725,7 +737,7 @@ const uz: Record<Key, string> = {
   daily_done: "Flot {s} ta o‘qda cho‘ktirildi!",
   daily_rank: "Bugun {n} kishidan #{r}",
   daily_next: "Keyingi jang {t} dan keyin",
-  daily_share: "📤 Natijani ulashish",
+  daily_share: "💬 Chatga yuborish",
   daily_best: "Bugungi eng yaxshilar",
   daily_played: "✅ {s} ta o‘qda",
   daily_going: "Hozircha {s} ta o‘q",
@@ -733,6 +745,12 @@ const uz: Record<Key, string> = {
   daily_share_tail: "Kamroq o‘q bilan uddalay olasanmi? 😏",
   daily_share_title: "Kun jangini ulashish",
   btn_daily: "🎯 Kun jangini o‘ynash",
+  daily_story_rank: "bugungi o‘rin",
+  daily_story_text: "Kun flotini {s} ta o‘qda cho‘ktirdim ⚓ Sen yaxshiroq qila olasanmi?",
+  daily_story: "📸 Hikoyaga ulashish",
+  tab_daily: "Kun jangi",
+  col_shots: "O‘qlar",
+  daily_lb_empty: "Bugungi flotni hali hech kim cho‘ktirmadi. Birinchi bo‘l!",
 };
 
 const DICT: Record<Lang, Record<Key, string>> = { en, ru, uz };

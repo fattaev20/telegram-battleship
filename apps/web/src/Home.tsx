@@ -379,12 +379,13 @@ export function Home({ open, onTop, onDaily, refId }: Props) {
   );
 }
 
-export function Top({ onBack }: { onBack: () => void }) {
+export function Top({ onBack, initialTab }: { onBack: () => void; initialTab?: 'players' | 'daily' | 'groups' }) {
   const [data, setData] = useState<{
     players: Array<{ name: string; badge?: string; wins: number; games: number; me: boolean }>;
     groups: Array<{ title: string | null; games: number }>;
+    daily?: Array<{ name: string; badge?: string; shots: number; me: boolean }>;
   } | null>(null);
-  const [tab, setTab] = useState<'players' | 'groups'>('players');
+  const [tab, setTab] = useState<'players' | 'daily' | 'groups'>(initialTab ?? 'players');
   useEffect(() => {
     getJson<typeof data>('/api/top').then(setData, () => {});
   }, []);
@@ -393,7 +394,9 @@ export function Top({ onBack }: { onBack: () => void }) {
     data &&
     (tab === 'players'
       ? data.players.map((r, i) => ({ key: `p${i}`, name: r.name, badge: r.badge, value: r.wins, me: r.me }))
-      : data.groups.map((r, i) => ({ key: `g${i}`, name: r.title ?? T('private_group'), badge: undefined, value: r.games, me: false })));
+      : tab === 'daily'
+        ? (data.daily ?? []).map((r, i) => ({ key: `d${i}`, name: r.name, badge: r.badge, value: r.shots, me: r.me }))
+        : data.groups.map((r, i) => ({ key: `g${i}`, name: r.title ?? T('private_group'), badge: undefined, value: r.games, me: false })));
   return (
     <div class="screen">
       <header class="bar">
@@ -408,6 +411,9 @@ export function Top({ onBack }: { onBack: () => void }) {
           <button class={`tab ${tab === 'players' ? 'active' : ''}`} onClick={() => setTab('players')}>
             {T('tab_players')}
           </button>
+          <button class={`tab ${tab === 'daily' ? 'active' : ''}`} onClick={() => setTab('daily')}>
+            {T('tab_daily')}
+          </button>
           <button class={`tab ${tab === 'groups' ? 'active' : ''}`} onClick={() => setTab('groups')}>
             {T('tab_groups')}
           </button>
@@ -419,10 +425,10 @@ export function Top({ onBack }: { onBack: () => void }) {
             <>
               <div class="lb-head">
                 <span class="lb-rank">#</span>
-                <span class="lb-name">{tab === 'players' ? T('col_player') : T('col_group')}</span>
-                <span class="lb-value">{tab === 'players' ? T('col_wins') : T('col_battles')}</span>
+                <span class="lb-name">{tab === 'groups' ? T('col_group') : T('col_player')}</span>
+                <span class="lb-value">{tab === 'players' ? T('col_wins') : tab === 'daily' ? T('col_shots') : T('col_battles')}</span>
               </div>
-              {rows.length === 0 && <p class="muted center-text">{T('lb_empty')}</p>}
+              {rows.length === 0 && <p class="muted center-text">{T(tab === 'daily' ? 'daily_lb_empty' : 'lb_empty')}</p>}
               {rows.map((r, i) => (
                 <div key={r.key} class={`lb-row ${i < 3 ? 'podium' : ''} ${r.me ? 'me' : ''}`}>
                   <span class="lb-rank">{medals[i] ?? i + 1}</span>

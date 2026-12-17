@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'preact/hooks';
-import { DAILY_SIZE, type Mark, dailyGrid } from '@battleship/shared';
+import { DAILY_SIZE, type Mark } from '@battleship/shared';
 import { Board } from './Board';
 import { Badge } from './Badge';
 import { T } from './lang';
 import { getJson, haptic, postJson, shareDaily } from './tg';
 import { sfx } from './sound';
+import { canStory, shareDailyInstagram, shareDailyStory } from './story';
 
 export interface DailyState {
   n: number;
@@ -14,6 +15,7 @@ export interface DailyState {
   done: boolean;
   shipsLeft: number;
   nextIn: number;
+  skin?: string;
   top?: Array<{ name: string; badge?: string; shots: number; me: boolean }>;
   rank?: number;
   finished?: number;
@@ -54,6 +56,24 @@ export function Daily({ onBack, refId }: { onBack: () => void; refId?: string })
     }
   };
 
+  const [storyBusy, setStoryBusy] = useState(false);
+  const [pickStory, setPickStory] = useState(false);
+  const [igNote, setIgNote] = useState('');
+  const toStory = async (where: 'tg' | 'ig') => {
+    if (!d) return;
+    setPickStory(false);
+    setStoryBusy(true);
+    setIgNote('');
+    try {
+      if (where === 'tg') await shareDailyStory(d);
+      else if ((await shareDailyInstagram(d)) === 'saved') setIgNote(T('ig_saved'));
+    } catch (e) {
+      console.error('story', e);
+    } finally {
+      setStoryBusy(false);
+    }
+  };
+
   const medals = ['🥇', '🥈', '🥉'];
   return (
     <div class="screen">
@@ -90,11 +110,22 @@ export function Daily({ onBack, refId }: { onBack: () => void; refId?: string })
             <section class="card center daily-result">
               <b>{T('daily_done', { s: d.shots })}</b>
               {d.rank && <p class="muted">{T('daily_rank', { r: d.rank, n: d.finished ?? d.rank })}</p>}
-              <pre class="daily-grid">{dailyGrid(d.seq)}</pre>
-              <button
-                class="btn primary wide"
-                onClick={() => shareDaily(`${T('daily_share_head', { n: d.n, s: d.shots })}\n\n${dailyGrid(d.seq)}\n\n${T('daily_share_tail')}`)}
-              >
+              {pickStory ? (
+                <div class="row wide-row">
+                  <button class="btn primary" style={{ flex: 1 }} disabled={storyBusy} onClick={() => toStory('tg')}>
+                    {T('story_tg')}
+                  </button>
+                  <button class="btn primary" style={{ flex: 1 }} disabled={storyBusy} onClick={() => toStory('ig')}>
+                    {T('story_ig')}
+                  </button>
+                </div>
+              ) : (
+                <button class="btn primary wide" disabled={storyBusy} onClick={() => (canStory() ? setPickStory(true) : toStory('ig'))}>
+                  {T('daily_story')}
+                </button>
+              )}
+              {igNote && <p class="muted lines-2">{igNote}</p>}
+              <button class="btn tint wide" onClick={() => shareDaily(T('daily_share_head', { n: d.n, s: d.shots }))}>
                 {T('daily_share')}
               </button>
               <p class="muted">{T('daily_next', { t: hm(d.nextIn) })}</p>

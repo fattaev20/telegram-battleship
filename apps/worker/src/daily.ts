@@ -35,6 +35,8 @@ export interface DailyState {
   done: boolean;
   shipsLeft: number;
   nextIn: number;
+  /** Your ship design, for the Story card. */
+  skin?: string;
   /** Only once you finished: today's best, your place and how many finished. */
   top?: Array<{ name: string; badge?: string; shots: number; me: boolean }>;
   rank?: number;
@@ -61,13 +63,11 @@ async function state(env: Env, n: number, uid: number, row: Row, now: number): P
     nextIn: msToNextDaily(now),
   };
   if (s.done) {
+    const look = await env.DB.prepare('SELECT skin, referrals FROM users WHERE id = ?1').bind(uid).first<{ skin: string | null; referrals: number }>();
+    const sk = skinById(look?.skin);
+    if (sk && (look?.referrals ?? 0) >= sk.need) s.skin = sk.id;
     const [top, rank, total] = await Promise.all([
-      env.DB.prepare(
-        `SELECT d.user_id, d.shots, u.nick, u.badge, u.referrals FROM daily_plays d LEFT JOIN users u ON u.id = d.user_id
-         WHERE d.day = ?1 AND d.done = 1 ORDER BY d.shots, d.finished LIMIT 10`,
-      )
-        .bind(n)
-        .all<{ user_id: number; shots: number; nick: string | null; badge: string | null; referrals: number | null }>(),
+      dailyTop(env, n, uid, 10),
       env.DB.prepare(
         `SELECT COUNT(*) AS c FROM daily_plays WHERE day = ?1 AND done = 1 AND (shots < ?2 OR (shots = ?2 AND finished <
          (SELECT finished FROM daily_plays WHERE day = ?1 AND user_id = ?3)))`,
@@ -76,20 +76,30 @@ async function state(env: Env, n: number, uid: number, row: Row, now: number): P
         .first<{ c: number }>(),
       env.DB.prepare('SELECT COUNT(*) AS c FROM daily_plays WHERE day = ?1 AND done = 1').bind(n).first<{ c: number }>(),
     ]);
-    // Nicknames only, as on the global leaderboard.
-    s.top = top.results.map((r) => {
-      const b = skinById(r.badge);
-      return {
-        name: r.nick ?? defaultNick(r.user_id),
-        badge: b && (r.referrals ?? 0) >= b.need ? b.id : undefined,
-        shots: r.shots,
-        me: r.user_id === uid,
-      };
-    });
+    s.top = top;
     s.rank = (rank?.c ?? 0) + 1;
     s.finished = total?.c ?? 0;
   }
   return s;
+}
+
+/** Today's best: fewest shots, then who finished first. Nicknames only, as on the global leaderboard. */
+export async function dailyTop(env: Env, n: number, uid: number, limit = 20) {
+  const r = await env.DB.prepare(
+    `SELECT d.user_id, d.shots, u.nick, u.badge, u.referrals FROM daily_plays d LEFT JOIN users u ON u.id = d.user_id
+     WHERE d.day = ?1 AND d.done = 1 ORDER BY d.shots, d.finished LIMIT ?2`,
+  )
+    .bind(n, limit)
+    .all<{ user_id: number; shots: number; nick: string | null; badge: string | null; referrals: number | null }>();
+  return r.results.map((row) => {
+    const b = skinById(row.badge);
+    return {
+      name: row.nick ?? defaultNick(row.user_id),
+      badge: b && (row.referrals ?? 0) >= b.need ? b.id : undefined,
+      shots: row.shots,
+      me: row.user_id === uid,
+    };
+  });
 }
 
 export async function getDaily(env: Env, uid: number, now = Date.now()): Promise<DailyState> {

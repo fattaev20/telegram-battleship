@@ -1,11 +1,11 @@
 import { webhookCallback } from 'grammy';
-import { langOf, modeFromRoomId } from '@battleship/shared';
+import { dailyNumber, langOf, modeFromRoomId } from '@battleship/shared';
 import { displayName, verifyInitData } from './auth';
 import { bragArticle, challengeArticle, dailyArticle, inviteArticle, makeBot, setupBot, syncProfileTexts } from './bot';
 import { tg } from './tg';
 import { getLooks, getProfile, getStory, saveStory, setBadge, setNick, setSkin, topGroups, topPlayers } from './db';
 import { welcome } from './referral';
-import { fireDaily, getDaily } from './daily';
+import { dailyTop, fireDaily, getDaily } from './daily';
 import type { Env } from './env';
 
 export { Room } from './room';
@@ -98,7 +98,7 @@ export default {
             if (!d.done) return json({ error: 'not done' }, 400);
             const prepared = (await tg(env.BOT_TOKEN, 'savePreparedInlineMessage', {
               user_id: user.id,
-              result: dailyArticle(env, user, d.n, d.shots, d.seq, L),
+              result: dailyArticle(env, user, d.n, d.shots, L),
               allow_user_chats: true,
               allow_group_chats: true,
               allow_channel_chats: true,
@@ -171,8 +171,13 @@ export default {
         }
         case '/api/top': {
           // No Telegram ids leave the server: only names, counts and whether a row is you.
-          const [players, groups] = await Promise.all([topPlayers(env.DB), topGroups(env.DB)]);
+          const [players, groups, daily] = await Promise.all([
+            topPlayers(env.DB),
+            topGroups(env.DB),
+            dailyTop(env, dailyNumber(Date.now()), user.id),
+          ]);
           return json({
+            daily,
             players: players.map((p) => ({ name: p.name, badge: p.badge, wins: p.wins, games: p.games, me: p.id === user.id })),
             groups,
           });
