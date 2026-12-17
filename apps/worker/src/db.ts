@@ -219,7 +219,7 @@ export async function getProfile(db: D1Database, id: number): Promise<Profile> {
   const today = day(Date.now());
   const [me, players, active, daily] = await db.batch([
     db.prepare('SELECT * FROM users WHERE id = ?1').bind(id),
-    db.prepare('SELECT COUNT(*) AS n FROM users WHERE games > 0'),
+    db.prepare('SELECT COUNT(*) AS n FROM users'),
     db.prepare('SELECT COUNT(*) AS n FROM users WHERE last_day = ?1').bind(today),
     db.prepare('SELECT COALESCE(SUM(CASE WHEN day = ?1 THEN battles END), 0) AS today, COALESCE(SUM(battles), 0) AS total FROM daily_stats').bind(today),
   ]);

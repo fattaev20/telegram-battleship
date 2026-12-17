@@ -116,7 +116,8 @@ export default {
         case '/api/me': {
           // Opened from a friend's invite link (startapp=r_<id>): remember who brought them.
           const ref = Number(url.searchParams.get('ref')) || undefined;
-          if (ref) await welcome(env, user, ref);
+          // Everyone who opens the app is counted, played or not.
+          await welcome(env, user, ref);
           return json(await getProfile(env.DB, user.id));
         }
         case '/api/story': {
