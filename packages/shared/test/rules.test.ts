@@ -5,7 +5,6 @@ import {
   advance,
   answerRematch,
   armLobby,
-  captainOf,
   configFor,
   createGame,
   EXTEND_MS,
@@ -284,50 +283,69 @@ describe('leaving before the battle', () => {
   });
 });
 
-describe('team duel', () => {
-  it('one fleet per team, teammates take turns, enemy captain is the only target', () => {
+describe('team duel (team battle royale)', () => {
+  it('own zone each, fire at any enemy zone, never at a teammate, turns alternate teams', () => {
     const rng = seeded(31);
     const g = createGame('teams');
+    expect(g.cfg.size).toBe(6);
     for (const id of ['a', 'b', 'c', 'd']) addPlayer(g, id, id);
     expect(g.players.map((p) => p.team)).toEqual([0, 1, 0, 1]);
-    // c (team 0, not captain) sets the team fleet: lands on captain a, readies the team.
+    // Everyone places (and readies) their own fleet.
     expect(setFleet(g, 'c', randomFleet(g.cfg, rng))).toBeNull();
-    expect(captainOf(g, 0)!.id).toBe('a');
-    expect(g.players[0].ships).toHaveLength(5);
-    expect(g.players[2].ships).toBeNull();
-    expect(g.players[0].ready && g.players[2].ready).toBe(true);
-    setFleet(g, 'b', randomFleet(g.cfg, rng));
-    start(g, 0, () => 0); // team 0 starts with a
+    expect(g.players[2].ships).toHaveLength(3);
+    expect(g.players[0].ships).toBeNull();
+    expect(g.players[0].ready).toBe(false);
+    for (const id of ['a', 'b', 'd']) setFleet(g, id, randomFleet(g.cfg, rng));
+    start(g, 0, () => 0);
     expect(g.phase).toBe('playing');
     expect(g.turn).toBe('a');
-    expect(viewFor(g, 'c').players[0].ships).toHaveLength(5); // allies see the team fleet
-    expect(viewFor(g, 'c').players[1].ships).toHaveLength(0);
+    const v = viewFor(g, 'c');
+    expect(v.players[0].ships).toHaveLength(3); // teammate's zone is visible
+    expect(v.players[1].ships).toHaveLength(0); // enemy's is not
 
-    const enemy = new Set(g.players[1].ships!.flatMap(shipCells).map(([x, y]) => key(x, y)));
-    const mine = new Set(g.players[0].ships!.flatMap(shipCells).map(([x, y]) => key(x, y)));
-    const water = (taken: Set<string>, skip: number) => {
+    const water = (id: string, skip = 0) => {
+      const p = g.players.find((q) => q.id === id)!;
+      const taken = new Set(p.ships!.flatMap(shipCells).map(([x, y]) => key(x, y)));
       const free: Array<[number, number]> = [];
-      for (let x = 0; x < 10; x++) for (let y = 0; y < 10; y++) if (!taken.has(key(x, y))) free.push([x, y]);
+      for (let x = 0; x < 6; x++) for (let y = 0; y < 6; y++) if (!taken.has(key(x, y)) && !p.marks[key(x, y)]) free.push([x, y]);
       return free[skip];
     };
-    // Miss passes to team 1's first shooter (b), then back to team 0's next shooter (c), then d.
-    const [mx, my] = water(enemy, 0);
-    expect(fire(g, 'a', { target: 'd', x: mx, y: my }, 1)).toBeNull(); // target corrected to captain b
-    expect(g.players[1].marks[key(mx, my)]).toBe('miss');
+    expect(fire(g, 'a', { target: 'c', x: 0, y: 0 }, 1)).toBe("You can't shoot there");
+    // a misses d's zone: turn goes round the table (b, c, d), alternating teams.
+    const [mx, my] = water('d');
+    expect(fire(g, 'a', { target: 'd', x: mx, y: my }, 1)).toBeNull();
+    expect(g.players[3].marks[key(mx, my)]).toBe('miss');
     expect(g.turn).toBe('b');
-    const [nx, ny] = water(mine, 0);
-    fire(g, 'b', { target: 'a', x: nx, y: ny }, 2);
+    const [nx, ny] = water('c');
+    fire(g, 'b', { target: 'c', x: nx, y: ny }, 2);
     expect(g.turn).toBe('c');
-    const [ox, oy] = water(enemy, 5);
-    fire(g, 'c', { target: 'b', x: ox, y: oy }, 3);
-    expect(g.turn).toBe('d');
+    // A hit shoots again.
+    const [hx, hy] = shipCells(g.players[1].ships![0])[0];
+    fire(g, 'c', { target: 'b', x: hx, y: hy }, 3);
+    expect(g.turn).toBe('c');
   });
 
-  it('bots finish a team game; sinking the team fleet knocks out the whole team', () => {
+  it('a sunk player is out but the team fights on; last team afloat wins', () => {
+    const rng = seeded(41);
+    const g = createGame('teams');
+    for (const id of ['a', 'b', 'c', 'd']) addPlayer(g, id, id);
+    for (const id of ['a', 'b', 'c', 'd']) setFleet(g, id, randomFleet(g.cfg, rng));
+    start(g, 0, () => 0);
+    // a sinks all of b's ships (hits keep the turn).
+    for (const [x, y] of g.players[1].ships!.flatMap(shipCells)) fire(g, 'a', { target: 'b', x, y }, 1);
+    expect(g.players[1].alive).toBe(false);
+    expect(g.phase).toBe('playing');
+    expect(g.turn).toBe('a');
+    for (const [x, y] of g.players[3].ships!.flatMap(shipCells)) fire(g, 'a', { target: 'd', x, y }, 2);
+    expect(g.phase).toBe('finished');
+    expect(g.winnerTeam).toBe(0);
+  });
+
+  it('bots finish a team game', () => {
     const rng = seeded(41);
     const g = createGame('teams');
     addPlayer(g, 'h', 'Human');
-    for (let i = 0; i < 3; i++) addBot(g, rng);
+    for (let i = 0; i < 5; i++) addBot(g, rng);
     start(g, 0, rng);
     runToEnd(g, rng, 0, 20000);
     expect(g.phase).toBe('finished');

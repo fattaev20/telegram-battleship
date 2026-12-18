@@ -24,6 +24,7 @@ const TEAM = [
   { name: T('team_blue'), cls: 'team-blue' },
   { name: T('team_red'), cls: 'team-red' },
 ];
+const TEAM_COLORS = ['#4da3ff', '#ff6b6b'];
 /** Battle Royale player colours, by seat. */
 const COLORS = ['#ff9f0a', '#bf5af2', '#30d158', '#ff375f', '#64d2ff', '#ffd60a'];
 
@@ -67,7 +68,8 @@ export function RoomScreen({ room, refId, quick, practice, onHome, onNewRoom }: 
     );
   }
   const me = game.players.find((p) => p.id === you);
-  const royale = game.mode === 'ffa';
+  // Team duel plays like Battle Royale: everyone has a zone, teams take the two columns.
+  const royale = game.mode === 'ffa' || game.mode === 'teams';
   return (
     <div class="screen">
       <header class="bar">
@@ -105,9 +107,6 @@ export function RoomScreen({ room, refId, quick, practice, onHome, onNewRoom }: 
 
 // ---------- helpers ----------
 
-const captain = (g: GameView, team: number) => g.players.find((p) => p.team === team);
-/** The player view that holds my fleet (team captain in team duels). */
-const holderOf = (g: GameView, me?: PlayerView) => (me && g.mode === 'teams' ? captain(g, me.team) : me);
 const nameOf = (g: GameView, id: string) => g.players.find((p) => p.id === id)?.name ?? '?';
 
 function Countdown({ deadline, label, warnAt = 5 }: { deadline: number; label: string; warnAt?: number }) {
@@ -263,7 +262,7 @@ function LeaveButton({ send, onLeave }: { send: Send; onLeave: () => void }) {
 
 /** Tap a ship to pick it up, tap a cell to move it, tap it again to rotate. */
 function FleetEditor({ game, me, send }: { game: GameView; me: PlayerView; send: Send }) {
-  const holder = holderOf(game, me);
+  const holder = me;
   const teamFleet = holder?.ships?.length ? holder.ships : null;
   const [fleet, setFleet] = useState<Ship[]>(() => teamFleet ?? randomFleet(game.cfg));
   const [sel, setSel] = useState<number | null>(null);
@@ -271,7 +270,7 @@ function FleetEditor({ game, me, send }: { game: GameView; me: PlayerView; send:
   const ready = me.ready;
   const placing = game.phase === 'placing';
 
-  // A teammate changed the team fleet: show it.
+  // The server has my fleet (e.g. after a reconnect): show it.
   const sig = JSON.stringify(teamFleet);
   useEffect(() => {
     if (teamFleet && !ready) setFleet(teamFleet);
@@ -334,7 +333,7 @@ function FleetEditor({ game, me, send }: { game: GameView; me: PlayerView; send:
   return (
     <section class="card">
       <div class="row between">
-        <span class="card-title">{game.mode === 'teams' ? T('team_fleet') : T('your_fleet')}</span>
+        <span class="card-title">{T('your_fleet')}</span>
         {!ready && (
           <button
             class="btn small tint"
@@ -351,9 +350,7 @@ function FleetEditor({ game, me, send }: { game: GameView; me: PlayerView; send:
       {!ready && (
         <p class={`muted lines-2 ${hint ? 'error' : ''}`}>
           {hint ??
-            (sel === null
-              ? `${T('tap_ship')}${game.mode === 'teams' ? ` ${T('any_teammate')}` : ''}`
-              : T('tap_cell'))}
+            (sel === null ? T('tap_ship') : T('tap_cell'))}
         </p>
       )}
       <Board
@@ -423,9 +420,8 @@ function fxFor(game: GameView, boardId?: string): Fx | undefined {
 
 function TurnBattle({ game, me, send }: { game: GameView; me?: PlayerView; send: Send }) {
   const now = useNow();
-  const mine = holderOf(game, me);
-  const myTeam = me?.team ?? 0;
-  const enemy = game.mode === 'teams' ? captain(game, 1 - myTeam) : game.players.find((p) => p.id !== me?.id);
+  const mine = me;
+  const enemy = game.players.find((p) => p.id !== me?.id);
   const secs = Math.max(0, Math.ceil((game.deadline - now) / 1000));
   const myTurn = !!me && game.turn === me.id;
   useBattleFeedback(game, me, myTurn, secs);
@@ -443,7 +439,6 @@ function TurnBattle({ game, me, send }: { game: GameView; me?: PlayerView; send:
   let status: string;
   if (!me) status = T('watching');
   else if (myTurn) status = T('your_turn');
-  else if (game.mode === 'teams' && shooter?.team === myTeam) status = T('teammate_aiming', { name: shooter.name });
   else status = T('aiming', { name: shooter?.name ?? T('enemy') });
 
   const ev = game.events[0];
@@ -453,21 +448,14 @@ function TurnBattle({ game, me, send }: { game: GameView; me?: PlayerView; send:
         <span>{status}</span>
         <span class="timer">{secs}s</span>
       </div>
-      {game.mode === 'teams' && <TeamOrder game={game} />}
       {enemy && (
         <section class="card">
           <div class="enemy-head">
             <ShipThumb skin={enemy.skin} big />
             <div class="enemy-text">
-              <span class={`card-title one-line ${game.mode === 'teams' ? TEAM[enemy.team].cls : ''}`}>
-                {game.mode === 'teams' ? (
-                  T('team_name', { team: TEAM[enemy.team].name })
-                ) : (
-                  <>
-                    <Badge id={enemy.badge} />
-                    {enemy.name}
-                  </>
-                )}
+              <span class="card-title one-line">
+                <Badge id={enemy.badge} />
+                {enemy.name}
               </span>
               <DesignTag skin={enemy.skin} />
             </div>
@@ -493,7 +481,7 @@ function TurnBattle({ game, me, send }: { game: GameView; me?: PlayerView; send:
       {mine && (
         <section class="card">
           <div class="row between">
-            <span class="card-title">{game.mode === 'teams' ? T('team_fleet') : T('your_fleet')}</span>
+            <span class="card-title">{T('your_fleet')}</span>
             <span class="muted">{T('ships_left', { n: mine.afloat })}</span>
           </div>
           <Board size={game.cfg.size} ships={mine.ships} fx={fxFor(game, mine.id)} marks={mine.marks} focus={incoming} small />
@@ -503,21 +491,7 @@ function TurnBattle({ game, me, send }: { game: GameView; me?: PlayerView; send:
   );
 }
 
-function TeamOrder({ game }: { game: GameView }) {
-  return (
-    <div class="chips">
-      {game.players.map((p) => (
-        <span key={p.id} class={`chip ${TEAM[p.team].cls} ${p.id === game.turn ? 'me' : ''}`}>
-          {p.id === game.turn ? '🎯 ' : ''}
-          <Badge id={p.badge} />
-          {p.name}
-        </span>
-      ))}
-    </div>
-  );
-}
-
-/** Battle Royale: one map split into a zone per player. */
+/** Battle Royale (and team duel): one map split into a zone per player. */
 function RoyaleBattle({ game, me, send }: { game: GameView; me?: PlayerView; send: Send }) {
   const now = useNow();
   const myTurn = !!me && me.alive && game.turn === me.id;
@@ -525,6 +499,9 @@ function RoyaleBattle({ game, me, send }: { game: GameView; me?: PlayerView; sen
   useBattleFeedback(game, me, myTurn, secs);
   const shooter = game.players.find((p) => p.id === game.turn);
   const ev = game.events[0];
+  const teams = game.mode === 'teams';
+  // Seats alternate teams, so in two columns blue is always left and red right.
+  const ally = (p: PlayerView) => !!me && teams && p.team === me.team;
 
   return (
     <div class="stack">
@@ -536,7 +513,9 @@ function RoyaleBattle({ game, me, send }: { game: GameView; me?: PlayerView; sen
               ? T('you_out')
               : myTurn
                 ? T('your_turn_zone')
-                : T('aiming', { name: shooter?.name ?? '…' })}
+                : shooter && ally(shooter)
+                  ? T('teammate_aiming', { name: shooter.name })
+                  : T('aiming', { name: shooter?.name ?? '…' })}
         </span>
         <span class="timer">{secs}s</span>
       </div>
@@ -547,15 +526,21 @@ function RoyaleBattle({ game, me, send }: { game: GameView; me?: PlayerView; sen
           }`}
       </p>
       <div class="zones">
+        {teams &&
+          [0, 1].map((t) => (
+            <b key={`t${t}`} class={`zones-team ${TEAM[t].cls}`}>
+              {T('team_name', { team: TEAM[t].name })}
+            </b>
+          ))}
         {game.players.map((p, i) => {
           const mine = p.id === me?.id;
-          const canFire = myTurn && !mine && p.alive;
+          const canFire = myTurn && !mine && !ally(p) && p.alive;
           const focus = new Set(game.events.filter((e) => e.target === p.id).map((e) => key(e.x, e.y)));
           return (
             <section
               key={p.id}
               class={`zone ${mine ? 'mine' : ''} ${p.alive ? '' : 'out'} ${p.id === game.turn ? 'turn' : ''}`}
-              style={{ '--c': COLORS[i % COLORS.length] }}
+              style={{ '--c': teams ? TEAM_COLORS[p.team] : COLORS[i % COLORS.length] }}
             >
               <div class="zone-head">
                 <ShipThumb skin={p.skin} />
@@ -572,7 +557,7 @@ function RoyaleBattle({ game, me, send }: { game: GameView; me?: PlayerView; sen
                 marks={p.marks}
                 focus={focus}
                 onCell={canFire ? (x, y) => (haptic.tap(), sfx.fire(), send({ t: 'fire', shot: { target: p.id, x, y } })) : undefined}
-                dim={!canFire && !mine}
+                dim={!canFire && !mine && !ally(p)}
               />
             </section>
           );

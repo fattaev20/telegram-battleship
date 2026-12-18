@@ -7,7 +7,7 @@ Multiplayer Battleship as a Telegram Mini App, built to spread through chats. Ru
 |---|---|---|---|
 | ⚔️ Duel | 2 | 10×10, ships 5-4-3-3-2 | Alternate; a hit shoots again (30 s) |
 | 💥 Battle Royale | 3–6 | One map split into a 6×6 zone per player, 3 ships (3-2-2) each | Turns: fire at any enemy zone; a hit shoots again; last fleet afloat wins |
-| 🤝 Team duel | 2v2 / 3v3 | 10×10, one fleet per team | Like a duel; teammates take turns, a hit shoots again |
+| 🤝 Team duel | 2v2 / 3v3 | 6×6 zone each, 3 ships | Battle Royale in two teams: fire at any enemy zone, a hit shoots again, last team afloat wins |
 
 Ships can't touch (not even diagonally). Bots fill empty seats; quick match falls back to a bot after 10 s. Three idle turns forfeit.
 

@@ -19,7 +19,7 @@ const en = {
   mode_teams: '🤝 Team duel',
   blurb_duel: 'Classic 1v1 on a 10×10 board',
   blurb_ffa: '3 to 6 players, everyone in their own zone, last fleet wins',
-  blurb_teams: '2v2 or 3v3, one fleet per team, take turns',
+  blurb_teams: '2v2 or 3v3, everyone in their own zone, last team afloat wins',
   team_blue: '🔵 Blue',
   team_red: '🔴 Red',
 
@@ -38,7 +38,8 @@ const en = {
   looking: 'Looking for an opponent…',
   how: 'How it works',
   how_duel: 'Take turns firing. A hit lets you shoot again. Sink all 10 enemy ships to win.',
-  how_teams: 'Each team shares one fleet. Teammates take turns firing at the enemy fleet. A hit lets you shoot again.',
+  how_teams:
+    'Battle Royale in two teams. Hide your 3 ships in your own zone, then take turns firing at any enemy zone. A hit lets you shoot again. If your fleet sinks, your team fights on. Last team afloat wins.',
   how_ffa:
     'The map is split into zones, one per player. Hide your 3 ships in your zone, then take turns firing at any enemy zone. A hit lets you shoot again. Last fleet afloat wins.',
   start_now: '🚀 Start now',
@@ -152,7 +153,7 @@ const en = {
   duel_friend: '⚔️ Duel a friend',
   duel_sub: '1v1 · 10×10',
   ffa_sub: '3–6 players · own zone each',
-  teams_sub: '2v2 or 3v3 · one fleet per team',
+  teams_sub: '2v2 or 3v3 · own zone each',
   practice: '🤖 Practice',
   leaderboard: '🏆 Leaderboard',
   tip: 'Tip: add the bot to a group and send /battle',
@@ -271,7 +272,7 @@ const ru: Record<Key, string> = {
   mode_teams: '🤝 Командная дуэль',
   blurb_duel: 'Классика 1 на 1 на поле 10×10',
   blurb_ffa: 'От 3 до 6 игроков, у каждого своя зона, побеждает последний флот',
-  blurb_teams: '2 на 2 или 3 на 3, один флот на команду, ходите по очереди',
+  blurb_teams: '2 на 2 или 3 на 3, у каждого своя зона, побеждает последняя команда на плаву',
   team_blue: '🔵 Синие',
   team_red: '🔴 Красные',
 
@@ -289,7 +290,8 @@ const ru: Record<Key, string> = {
   looking: 'Ищем соперника…',
   how: 'Как играть',
   how_duel: 'Стреляйте по очереди. Попали — стреляете ещё раз. Потопите все 10 кораблей врага.',
-  how_teams: 'У каждой команды один общий флот. Игроки команды стреляют по очереди. Попали — стреляете ещё раз.',
+  how_teams:
+    'Королевская битва в двух командах. Спрячьте 3 корабля в своей зоне и по очереди стреляйте по любой зоне противника. Попали — стреляете ещё раз. Если ваш флот потоплен, команда продолжает бой. Побеждает последняя команда на плаву.',
   how_ffa:
     'Карта разделена на зоны, по одной на игрока. Спрячьте 3 корабля в своей зоне и по очереди стреляйте по любой чужой зоне. Попали — стреляете ещё раз. Побеждает последний уцелевший флот.',
   start_now: '🚀 Начать',
@@ -402,7 +404,7 @@ const ru: Record<Key, string> = {
   duel_friend: '⚔️ Дуэль с другом',
   duel_sub: '1 на 1 · 10×10',
   ffa_sub: '3–6 игроков · у каждого своя зона',
-  teams_sub: '2 на 2 или 3 на 3 · один флот на команду',
+  teams_sub: '2 на 2 или 3 на 3 · у каждого своя зона',
   practice: '🤖 Тренировка',
   leaderboard: '🏆 Рейтинг',
   tip: 'Совет: добавьте бота в группу и отправьте /battle',
@@ -518,7 +520,7 @@ const uz: Record<Key, string> = {
   mode_teams: '🤝 Jamoaviy duel',
   blurb_duel: '10×10 maydonda klassik 1ga 1',
   blurb_ffa: '3 dan 6 gacha o‘yinchi, har kimning o‘z hududi, oxirgi qolgan flot g‘olib',
-  blurb_teams: '2ga 2 yoki 3ga 3, har jamoaga bitta flot, navbat bilan',
+  blurb_teams: '2ga 2 yoki 3ga 3, har kimning o‘z hududi, oxirgi qolgan jamoa g‘olib',
   team_blue: '🔵 Ko‘klar',
   team_red: '🔴 Qizillar',
 
@@ -536,7 +538,8 @@ const uz: Record<Key, string> = {
   looking: 'Raqib qidirilmoqda…',
   how: 'Qanday o‘ynaladi',
   how_duel: 'Navbat bilan o‘q uzing. Tegsa, yana otasiz. Dushmanning 10 ta kemasini cho‘ktiring.',
-  how_teams: 'Har jamoada bitta umumiy flot. Jamoadoshlar navbat bilan otadi. Tegsa, yana otasiz.',
+  how_teams:
+    'Ikki jamoali Qirollik jangi. 3 ta kemangizni o‘z hududingizga yashiring va navbat bilan istalgan dushman hududiga o‘q uzing. Tegsa, yana otasiz. Flotingiz cho‘ksa, jamoangiz jangni davom ettiradi. Oxirgi qolgan jamoa g‘olib.',
   how_ffa:
     'Xarita har bir o‘yinchi uchun hududlarga bo‘lingan. 3 ta kemangizni o‘z hududingizga yashiring va navbat bilan istalgan dushman hududiga o‘q uzing. Tegsa, yana otasiz. Oxirgi qolgan flot g‘olib.',
   start_now: '🚀 Boshlash',
@@ -649,7 +652,7 @@ const uz: Record<Key, string> = {
   duel_friend: '⚔️ Do‘st bilan duel',
   duel_sub: '1ga 1 · 10×10',
   ffa_sub: '3–6 o‘yinchi · har kimning o‘z hududi',
-  teams_sub: '2ga 2 yoki 3ga 3 · jamoaga bitta flot',
+  teams_sub: '2ga 2 yoki 3ga 3 · har kimning o‘z hududi',
   practice: '🤖 Mashq',
   leaderboard: '🏆 Reyting',
   tip: 'Maslahat: botni guruhga qo‘shing va /battle yuboring',
