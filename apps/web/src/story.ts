@@ -11,9 +11,9 @@ export const canStory = () => !!WebApp?.shareToStory && !!WebApp.isVersionAtLeas
 const W = 1080;
 const H = 1920;
 
-/** The board worth showing: the enemy fleet you fought (duel/teams), or your own zone (Battle Royale). */
+/** The board worth showing: the enemy fleet you fought (duel), or your own zone (Battle Royale, team duel). */
 function shownBoard(game: GameView, me: PlayerView): PlayerView {
-  if (game.mode === 'ffa') return me;
+  if (game.mode !== 'duel') return me;
   const enemies = game.players.filter((p) => p.team !== me.team && p.ships.length);
   return enemies[0] ?? me;
 }
