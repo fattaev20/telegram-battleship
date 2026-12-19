@@ -2,8 +2,9 @@
 //
 // Modes
 //  - duel:  classic 1v1. One shot per turn; a hit shoots again, a miss passes the turn.
-//  - teams: "team duel". Same as a duel, but each side is a team sharing one fleet
-//           (stored on the team captain) and teammates take turns firing.
+//  - teams: "team duel", played like Battle Royale with two teams (2v2 or 3v3).
+//           Everyone has their own zone and fleet; take turns firing at any enemy
+//           zone. A hit shoots again. The last team with a fleet afloat wins.
 //  - ffa:   "Battle Royale" (territories). One map split into a zone per player; your
 //           3 ships live in your own zone. Take turns firing at any opponent's zone;
 //           a hit shoots again, a miss passes the turn. Last fleet afloat wins.
@@ -47,10 +48,10 @@ export interface Player {
   name: string;
   team: number;
   bot: boolean;
-  /** Duel: own fleet. Teams: only the captain holds the team fleet. Royale: own fleet in own zone. */
+  /** Duel: own fleet. Royale and teams: own fleet in own zone. */
   ships: Ship[] | null;
   ready: boolean;
-  /** Shots received on this player's board (duel/teams captain). */
+  /** Shots received on this player's board. */
   marks: Record<string, Mark>;
   alive: boolean;
   shots: number;
@@ -68,7 +69,7 @@ export interface Player {
 }
 
 export interface Shot {
-  /** Board owner (duel/teams). Ignored in Battle Royale (a shot hits every opponent). */
+  /** Board (player) being shot at. */
   target: string;
   x: number;
   y: number;
@@ -96,8 +97,6 @@ export interface Game {
   players: Player[];
   /** Turn-based modes: who fires next. */
   turn: string | null;
-  /** Teams: index (within the team) of the next shooter, per team. */
-  nextShooter?: Record<number, number>;
   deadline: number;
   winnerTeam: number | null;
   events: ShotEvent[];
@@ -126,8 +125,8 @@ const CLASSIC_FLEET = [5, 4, 3, 3, 2];
 
 export function configFor(mode: Mode): Config {
   if (mode === 'duel') return { size: 10, fleet: CLASSIC_FLEET, noTouch: true, turnMs: 30_000, minPlayers: 2, maxPlayers: 2 };
-  if (mode === 'teams') return { size: 10, fleet: CLASSIC_FLEET, noTouch: true, turnMs: 20_000, minPlayers: 4, maxPlayers: 6 };
-  return { size: 6, fleet: [3, 2, 2], noTouch: true, turnMs: 15_000, minPlayers: 3, maxPlayers: 6 };
+  const zone = { size: 6, fleet: [3, 2, 2], noTouch: true, turnMs: 15_000, maxPlayers: 6 };
+  return { ...zone, minPlayers: mode === 'teams' ? 4 : 3 };
 }
 
 export const key = (x: number, y: number) => `${x},${y}`;
@@ -243,13 +242,6 @@ export function addPlayer(g: Game, id: string, name: string, bot = false): strin
 }
 
 function markBotReady(g: Game, p: Player, rng: Rng = Math.random): void {
-  if (g.mode === 'teams') {
-    const cap = captainOf(g, p.team);
-    if (cap === p && !p.ships) p.ships = randomFleet(g.cfg, rng);
-    // A bot never holds up its team: it readies itself; the team fleet may still be edited by humans.
-    p.ready = true;
-    return;
-  }
   p.ships = randomFleet(g.cfg, rng);
   p.ready = true;
 }
@@ -283,14 +275,6 @@ export function removePlayer(g: Game, id: string, now = 0): void {
   if (g.phase !== 'lobby' && g.phase !== 'placing') return;
   g.players = g.players.filter((p) => p.id !== id);
   g.players.forEach((p, i) => (p.team = teamFor(g, i)));
-  if (g.mode === 'teams') {
-    // Teams were reshuffled: start the fleets over.
-    for (const p of g.players) {
-      p.ships = null;
-      p.ready = false;
-    }
-    for (const p of g.players) if (p.bot) markBotReady(g, p);
-  }
   if (g.host === id) g.host = g.players.find((p) => !p.bot)?.id ?? null;
   // Someone left while ships were being placed and the battle can't go on: back to the lobby.
   if (g.phase === 'placing') {
@@ -307,14 +291,9 @@ export function teamMembers(g: Game, team: number): Player[] {
   return g.players.filter((p) => p.team === team);
 }
 
-/** The team fleet lives on the first member of each team. */
-export function captainOf(g: Game, team: number): Player | undefined {
-  return g.players.find((p) => p.team === team);
-}
-
-/** The player whose board holds this player's fleet. */
-export function fleetHolder(g: Game, p: Player): Player {
-  return g.mode === 'teams' ? (captainOf(g, p.team) ?? p) : p;
+/** The player whose board holds this player's fleet (every mode: their own). */
+export function fleetHolder(_g: Game, p: Player): Player {
+  return p;
 }
 
 // ---------- placement ----------
@@ -325,14 +304,8 @@ export function setFleet(g: Game, id: string, ships: Ship[]): string | null {
   if (g.phase !== 'lobby' && g.phase !== 'placing') return 'Game already started';
   const err = validateFleet(g.cfg, ships);
   if (err) return err;
-  const clean = ships.map(({ x, y, len, vertical }) => ({ x, y, len, vertical }));
-  if (g.mode === 'teams') {
-    fleetHolder(g, p).ships = clean;
-    for (const m of teamMembers(g, p.team)) m.ready = true;
-  } else {
-    p.ships = clean;
-    p.ready = true;
-  }
+  p.ships = ships.map(({ x, y, len, vertical }) => ({ x, y, len, vertical }));
+  p.ready = true;
   return null;
 }
 
@@ -340,9 +313,8 @@ export function setReady(g: Game, id: string, ready: boolean): string | null {
   const p = getPlayer(g, id);
   if (!p) return 'Not in this game';
   if (g.phase !== 'lobby' && g.phase !== 'placing') return 'Game already started';
-  if (ready && !fleetHolder(g, p).ships) return 'Place your ships first';
-  if (g.mode === 'teams') for (const m of teamMembers(g, p.team)) m.ready = ready || m.bot;
-  else p.ready = ready;
+  if (ready && !p.ships) return 'Place your ships first';
+  p.ready = ready;
   return null;
 }
 
@@ -365,13 +337,6 @@ export function start(g: Game, now: number, rng: Rng = Math.random): string | nu
   const err = canStart(g);
   if (err) return err;
   g.phase = 'placing';
-  if (g.mode === 'teams') {
-    // Make sure a team that is all bots (or whose fleet left) still has a fleet.
-    for (const t of [0, 1]) {
-      const cap = captainOf(g, t);
-      if (cap && !cap.ships && teamMembers(g, t).every((m) => m.bot)) cap.ships = randomFleet(g.cfg, rng);
-    }
-  }
   g.deadline = now + PLACE_MS;
   advance(g, now, rng);
   return null;
@@ -385,26 +350,15 @@ export function advance(g: Game, now: number, rng: Rng = Math.random): void {
 function beginBattle(g: Game, now: number, rng: Rng): void {
   g.phase = 'playing';
   g.events = [];
-  if (g.mode === 'teams') {
-    g.nextShooter = { 0: 0, 1: 0 };
-    const team = rng() < 0.5 ? 0 : 1;
-    g.turn = teamMembers(g, team)[0].id;
-    g.nextShooter[team] = 1;
-  } else {
-    g.turn = g.players[Math.floor(rng() * g.players.length)].id;
-  }
+  g.turn = g.players[Math.floor(rng() * g.players.length)].id;
   g.deadline = now + g.cfg.turnMs;
 }
 
-// ---------- turn-based firing (duel, teams) ----------
+// ---------- firing ----------
 
-/** Boards this player may shoot at in turn-based modes. */
+/** Boards this player may shoot at: every enemy fleet still afloat. */
 export function targetsOf(g: Game, p: Player): Player[] {
-  if (g.mode === 'teams') {
-    const cap = captainOf(g, 1 - p.team);
-    return cap && cap.alive ? [cap] : [];
-  }
-  return g.players.filter((q) => q.alive && q.team !== p.team);
+  return g.players.filter((q) => q.alive && q.team !== p.team && q.ships);
 }
 
 function sinkAround(g: Game, marks: Record<string, Mark>, cells: Array<[number, number]>): void {
@@ -419,17 +373,10 @@ function sinkAround(g: Game, marks: Record<string, Mark>, cells: Array<[number, 
       }
 }
 
-function nextOnTeam(g: Game, team: number): string {
-  const members = teamMembers(g, team);
-  const i = (g.nextShooter?.[team] ?? 0) % members.length;
-  g.nextShooter = { ...(g.nextShooter ?? {}), [team]: i + 1 };
-  return members[i].id;
-}
-
 function fireTurn(g: Game, by: Player, shot: Shot, now: number): string | null {
   if (g.turn !== by.id) return 'Not your turn';
   const targets = targetsOf(g, by);
-  const target = shot.target && g.mode !== 'teams' ? targets.find((t) => t.id === shot.target) : targets[0];
+  const target = shot.target ? targets.find((t) => t.id === shot.target) : targets[0];
   if (!target) return shot.target ? "You can't shoot there" : 'Nothing to shoot at';
   if (!inBounds(g, shot)) return 'Off the board';
   const k = key(shot.x, shot.y);
@@ -453,7 +400,8 @@ function fireTurn(g: Game, by: Player, shot: Shot, now: number): string | null {
       eliminated = target.ships!.every((s) => shipCells(s).every(([x, y]) => target.marks[key(x, y)] === 'sunk'));
       if (eliminated) {
         by.kills++;
-        for (const m of g.mode === 'teams' ? teamMembers(g, target.team) : [target]) m.alive = false;
+        target.alive = false;
+        target.outAt = now;
       }
     }
     ev = { target: target.id, x: shot.x, y: shot.y, by: by.id, result, eliminated, at: now };
@@ -462,8 +410,7 @@ function fireTurn(g: Game, by: Player, shot: Shot, now: number): string | null {
   checkWinner(g, now);
   if (g.phase === 'playing') {
     if (ev.result === 'miss') {
-      g.turn =
-        g.mode === 'teams' ? nextOnTeam(g, 1 - by.team) : g.mode === 'ffa' ? nextAlive(g, by) : targetsOf(g, by)[0].id;
+      g.turn = nextAlive(g, by);
     }
     g.deadline = now + g.cfg.turnMs;
   }
@@ -473,9 +420,9 @@ function fireTurn(g: Game, by: Player, shot: Shot, now: number): string | null {
 const inBounds = (g: Game, s: { x: number; y: number }) =>
   Number.isInteger(s.x) && Number.isInteger(s.y) && s.x >= 0 && s.y >= 0 && s.x < g.cfg.size && s.y < g.cfg.size;
 
-// ---------- Battle Royale ----------
+// ---------- turn order & fleets ----------
 
-/** Next living player after `from`, in seat order. */
+/** Next living player after `from`, in seat order (teams sit alternately, so they alternate). */
 function nextAlive(g: Game, from: Player): string {
   const n = g.players.length;
   const i = g.players.indexOf(from);
@@ -501,7 +448,8 @@ export function shipsAfloat(g: Game, p: Player): number {
 // ---------- shared ----------
 
 function checkWinner(g: Game, now: number): void {
-  const teams = new Set(g.players.filter((p) => p.alive).map((p) => p.team));
+  // A player with no fleet can't be shot at, so they don't keep their team in the game.
+  const teams = new Set(g.players.filter((p) => p.alive && p.ships).map((p) => p.team));
   if (teams.size > 1) return;
   g.phase = 'finished';
   g.winnerTeam = teams.size === 1 ? [...teams][0] : null;
@@ -572,13 +520,13 @@ function tickTurn(g: Game, now: number, rng: Rng, due: boolean): boolean {
   }
   if (!due) return false;
   p.idle++;
-  if (g.mode !== 'teams' && p.idle >= 3) {
+  if (p.idle >= 3) {
     // AFK three turns in a row: forfeit.
     p.alive = false;
     p.outAt = now;
     checkWinner(g, now);
     if (g.phase === 'playing') {
-      g.turn = g.mode === 'ffa' ? nextAlive(g, p) : targetsOf(g, p)[0].id;
+      g.turn = nextAlive(g, p);
       g.deadline = now + g.cfg.turnMs;
     }
     return true;

@@ -543,6 +543,10 @@ b {
     inset 0 3px 0 var(--c),
     0 0 0 2px var(--c);
 }
+.zones-team {
+  font-size: var(--t-sm);
+  text-align: center;
+}
 .zone.out {
   opacity: 0.4;
 }
