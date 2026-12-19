@@ -1,6 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import {
   addBot,
+  chooseTeam,
   answerRematch,
   proposeRematch,
   addPlayer,
@@ -87,6 +88,8 @@ function validMsg(m: unknown): m is ClientMsg {
     }
     case 'kick':
       return typeof x.id === 'string' && x.id.length < 64;
+    case 'team':
+      return (x.team === 0 || x.team === 1) && (x.id === undefined || (typeof x.id === 'string' && x.id.length < 64));
     case 'rematchAnswer':
       return typeof x.yes === 'boolean';
     case 'unready':
@@ -279,6 +282,10 @@ export class Room extends DurableObject<Env> {
         cardChanged = true;
         break;
       }
+      case 'team':
+        err = chooseTeam(g, me.id, msg.team, msg.id);
+        cardChanged = true;
+        break;
       case 'rematch': {
         const fresh = !g.rematch;
         err = proposeRematch(g, me.id, now);

@@ -218,6 +218,29 @@ export function getPlayer(g: Game, id: string): Player | undefined {
 
 const teamFor = (g: Game, i: number) => (g.mode === 'teams' ? i % 2 : i);
 
+/** Team duel: the team a newcomer lands on (the smaller one; blue on a tie). */
+function smallerTeam(g: Game): number {
+  return teamMembers(g, 1).length < teamMembers(g, 0).length ? 1 : 0;
+}
+
+/** Most players one team may have (3 in a 3v3). */
+export const teamCap = (g: Game) => Math.floor(g.cfg.maxPlayers / 2);
+
+/** Team duel lobby: move a player to a team. Players move themselves; anyone in the room can move a bot. */
+export function chooseTeam(g: Game, byId: string, team: number, whoId = byId): string | null {
+  if (g.mode !== 'teams') return 'Nothing to choose';
+  if (g.phase !== 'lobby') return 'Game already started';
+  const by = getPlayer(g, byId);
+  const who = getPlayer(g, whoId);
+  if (!by || !who) return 'Not in this game';
+  if (who !== by && !who.bot) return 'You can only move yourself or a bot';
+  if (team !== 0 && team !== 1) return 'Nothing to choose';
+  if (who.team === team) return null;
+  if (teamMembers(g, team).length >= teamCap(g)) return 'That team is full';
+  who.team = team;
+  return null;
+}
+
 export function addPlayer(g: Game, id: string, name: string, bot = false): string | null {
   if (getPlayer(g, id)) return null; // already in, reconnect
   if (g.phase !== 'lobby') return 'Game already started';
@@ -225,7 +248,7 @@ export function addPlayer(g: Game, id: string, name: string, bot = false): strin
   g.players.push({
     id,
     name: name.slice(0, 32) || 'Player',
-    team: teamFor(g, g.players.length),
+    team: g.mode === 'teams' ? smallerTeam(g) : g.players.length,
     bot,
     ships: null,
     ready: false,
@@ -274,7 +297,8 @@ export function extendLobby(g: Game, now: number): string | null {
 export function removePlayer(g: Game, id: string, now = 0): void {
   if (g.phase !== 'lobby' && g.phase !== 'placing') return;
   g.players = g.players.filter((p) => p.id !== id);
-  g.players.forEach((p, i) => (p.team = teamFor(g, i)));
+  // Team duel keeps everyone's chosen team; other modes renumber seats.
+  if (g.mode !== 'teams') g.players.forEach((p, i) => (p.team = teamFor(g, i)));
   if (g.host === id) g.host = g.players.find((p) => !p.bot)?.id ?? null;
   // Someone left while ships were being placed and the battle can't go on: back to the lobby.
   if (g.phase === 'placing') {
@@ -321,7 +345,7 @@ export function setReady(g: Game, id: string, ready: boolean): string | null {
 export function canStart(g: Game): string | null {
   if (g.phase !== 'lobby') return 'Game already started';
   if (g.players.length < g.cfg.minPlayers) return `Need at least ${g.cfg.minPlayers} players`;
-  if (g.mode === 'teams' && g.players.length % 2) return 'Teams need an even number of players';
+  if (g.mode === 'teams' && teamMembers(g, 0).length !== teamMembers(g, 1).length) return 'Teams must be the same size';
   return null;
 }
 
@@ -350,6 +374,11 @@ export function advance(g: Game, now: number, rng: Rng = Math.random): void {
 function beginBattle(g: Game, now: number, rng: Rng): void {
   g.phase = 'playing';
   g.events = [];
+  if (g.mode === 'teams') {
+    // Seat the teams alternately (blue, red, blue, …) so turns alternate between them.
+    const [blue, red] = [teamMembers(g, 0), teamMembers(g, 1)];
+    g.players = blue.flatMap((b, i) => (red[i] ? [b, red[i]] : [b])).concat(red.slice(blue.length));
+  }
   g.turn = g.players[Math.floor(rng() * g.players.length)].id;
   g.deadline = now + g.cfg.turnMs;
 }
@@ -486,7 +515,7 @@ export function tick(g: Game, now: number, rng: Rng = Math.random): boolean {
     case 'lobby': {
       if (!due || !hasJoinTimer(g) || !g.players.some((p) => !p.bot)) return false;
       // Join time is up: fill empty seats up to the minimum (and an even count for teams) with bots, then go.
-      while (g.players.length < g.cfg.minPlayers || (g.mode === 'teams' && g.players.length % 2)) {
+      while (g.players.length < g.cfg.minPlayers || (g.mode === 'teams' && canStart(g) !== null)) {
         if (addBot(g, rng)) break;
       }
       start(g, now, rng);
@@ -610,7 +639,7 @@ export function resetForRematch(g: Game, keep?: string[]): void {
   const players = g.players.filter((p) => !keep || keep.includes(p.id));
   fresh.players = players.map((p, i) => ({
     ...p,
-    team: teamFor(g, i),
+    team: g.mode === 'teams' ? p.team : teamFor(g, i),
     ships: null,
     ready: false,
     marks: {},

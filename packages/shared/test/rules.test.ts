@@ -4,6 +4,7 @@ import {
   addPlayer,
   advance,
   answerRematch,
+  chooseTeam,
   armLobby,
   configFor,
   createGame,
@@ -339,6 +340,36 @@ describe('team duel (team battle royale)', () => {
     for (const [x, y] of g.players[3].ships!.flatMap(shipCells)) fire(g, 'a', { target: 'd', x, y }, 2);
     expect(g.phase).toBe('finished');
     expect(g.winnerTeam).toBe(0);
+  });
+
+  it('players pick a team; start needs equal teams; turns still alternate', () => {
+    const g = createGame('teams');
+    for (const id of ['a', 'b', 'c', 'd']) addPlayer(g, id, id);
+    expect(g.players.map((p) => p.team)).toEqual([0, 1, 0, 1]); // newcomers join the smaller team
+    expect(chooseTeam(g, 'b', 0)).toBeNull(); // a, b, c blue; d red
+    expect(chooseTeam(g, 'd', 0)).toBe('That team is full');
+    expect(chooseTeam(g, 'a', 1, 'c')).toBe('You can only move yourself or a bot');
+    expect(start(g, 0)).toBe('Teams must be the same size');
+    addBot(g);
+    expect(g.players[4].team).toBe(1);
+    addBot(g);
+    expect(g.players[5].team).toBe(1); // 3v3 now
+    expect(chooseTeam(g, 'a', 0, 'bot-1')).toBe('That team is full');
+    for (const p of g.players) if (!p.bot) setFleet(g, p.id, randomFleet(g.cfg, seeded(p.id.charCodeAt(0))));
+    expect(start(g, 0, () => 0)).toBeNull();
+    expect(g.phase).toBe('playing');
+    expect(g.players.map((p) => p.team)).toEqual([0, 1, 0, 1, 0, 1]);
+    expect(g.players.map((p) => p.id)).toEqual(['a', 'd', 'b', 'bot-1', 'c', 'bot-2']);
+  });
+
+  it('join timer balances uneven teams with bots', () => {
+    const g = createGame('teams');
+    for (const id of ['a', 'b', 'c']) addPlayer(g, id, id);
+    chooseTeam(g, 'b', 0);
+    armLobby(g, 0);
+    tick(g, g.deadline, seeded(5));
+    expect(g.phase).toBe('placing');
+    expect(g.players.filter((p) => p.team === 1)).toHaveLength(3);
   });
 
   it('bots finish a team game', () => {

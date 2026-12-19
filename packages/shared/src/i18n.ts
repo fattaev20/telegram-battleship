@@ -85,7 +85,8 @@ const en = {
   accept: '✅ Accept',
   decline: '🚪 Decline',
   need_players: 'Need at least {n} players',
-  need_even: 'Teams need an even number of players',
+  need_even: 'Teams must be the same size',
+  join_team: 'Join',
 
   // home
   title: 'Battleship',
@@ -337,7 +338,8 @@ const ru: Record<Key, string> = {
   accept: '✅ Принять',
   decline: '🚪 Отказаться',
   need_players: 'Нужно минимум {n} игрока',
-  need_even: 'Для команд нужно чётное число игроков',
+  need_even: 'Команды должны быть одного размера',
+  join_team: 'Войти',
 
   title: 'Морской бой',
   welcome: 'Добро пожаловать на борт, капитан!',
@@ -585,7 +587,8 @@ const uz: Record<Key, string> = {
   accept: '✅ Qabul qilish',
   decline: '🚪 Rad etish',
   need_players: 'Kamida {n} ta o‘yinchi kerak',
-  need_even: 'Jamoalar uchun juft sonli o‘yinchi kerak',
+  need_even: 'Jamoalar teng bo‘lishi kerak',
+  join_team: 'Qo‘shilish',
 
   title: 'Dengiz jangi',
   welcome: 'Xush kelibsiz, kapitan!',
@@ -785,7 +788,10 @@ const ERR: Record<string, [string, string]> = {
   'Room is full': ['Комната заполнена', 'Xona to‘lgan'],
   'Ships overlap': ['Корабли пересекаются', 'Kemalar ustma-ust tushdi'],
   'Ships touch': ['Корабли касаются', 'Kemalar bir-biriga tegib turibdi'],
-  'Teams need an even number of players': ['Для команд нужно чётное число игроков', 'Jamoalar uchun juft sonli o‘yinchi kerak'],
+  'Teams must be the same size': ['Команды должны быть одного размера', 'Jamoalar teng bo‘lishi kerak'],
+  'That team is full': ['Эта команда заполнена', 'Bu jamoa to‘lgan'],
+  'You can only move yourself or a bot': ['Можно перемещать только себя или бота', 'Faqat o‘zingizni yoki botni o‘tkaza olasiz'],
+  'Nothing to choose': ['Нечего выбирать', 'Tanlash uchun narsa yo‘q'],
   'You are out': ['Вы выбыли', 'Siz o‘yindan chiqdingiz'],
   "You can't shoot there": ['Сюда стрелять нельзя', 'Bu yerga otib bo‘lmaydi'],
   'Only the host can start': ['Начать может только хост', 'Faqat xost boshlay oladi'],

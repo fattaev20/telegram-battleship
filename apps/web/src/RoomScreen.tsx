@@ -126,6 +126,9 @@ function Roster({ game, me, send }: { game: GameView; me?: PlayerView; send: Sen
   // Bots can be dropped by any player until the battle starts; people only by the host in the lobby.
   const canRemove = (p: PlayerView) =>
     !!me && p.id !== me.id && (p.bot ? lobby || game.phase === 'placing' : isHost && lobby);
+  // Team duel lobby: each player picks their own team (bots fill the smaller one).
+  const cap = Math.floor(game.cfg.maxPlayers / 2);
+  const teamFull = (t: number) => game.players.filter((p) => p.team === t).length >= cap;
   const show = (p: PlayerView) => (
     <li key={p.id}>
       <span class="who">
@@ -149,6 +152,11 @@ function Roster({ game, me, send }: { game: GameView; me?: PlayerView; send: Sen
           <ul class="roster" key={t}>
             <li class={TEAM[t].cls}>
               <b>{TEAM[t].name}</b>
+              {lobby && me && me.team !== t && !teamFull(t) && (
+                <button class="btn small tint" onClick={() => (haptic.tap(), send({ t: 'team', team: t }))}>
+                  {T('join_team')}
+                </button>
+              )}
             </li>
             {game.players.filter((p) => p.team === t).map(show)}
           </ul>
