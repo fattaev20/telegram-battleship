@@ -10,6 +10,8 @@ export type ClientMsg =
   | { t: 'addBot' }
   | { t: 'extend' }
   | { t: 'kick'; id: string }
+  /** Team duel lobby: move yourself (or a bot, by id) to team 0 or 1. */
+  | { t: 'team'; team: number; id?: string }
   | { t: 'rematch' }
   | { t: 'rematchAnswer'; yes: boolean }
   | { t: 'leave' };
